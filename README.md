@@ -1,44 +1,87 @@
+<div align="center">
+
+<img src="src/OpenBoardView.Desktop/Assets/icon.png" width="96" alt="">
+
 # OpenBoardView.NET
 
+**A board file viewer for circuit board repair, written in C# with Avalonia.**
+
 [![Build](../../actions/workflows/build.yml/badge.svg)](../../actions/workflows/build.yml)
+[![Release](https://img.shields.io/github/v/release/LokiAnomaly/OpenBoardView.NET)](../../releases/latest)
+[![License: GPL v3](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey)
 
-A rewrite of [OpenBoardView](https://github.com/OpenBoardView/OpenBoardView), a board file viewer for circuit board
-repair, in C# with Avalonia. It needs the .NET 10 SDK to build.
+[Download](../../releases/latest) · [Screenshots](#screenshots) · [Features](#features) · [Build](#build-from-source)
 
-Works so far:
+![A graphics card board open in the viewer](screenshots/board.webp)
 
-- Altium text PCB and XZZPCB files (XZZPCB needs your key).
-- A colour editor, interface scale and font size settings, and the cursor position and FPS under the board.
+</div>
+
+A rewrite of [OpenBoardView](https://github.com/OpenBoardView/OpenBoardView) for .NET.
+
+## Screenshots
+
+**Selected net, with the info panel**
+
+![Highlighted parts and net web beside the info panel](screenshots/board%20with%20info%20panel.webp)
+
+| Parts | Nets |
+| :---: | :---: |
+| ![Filterable part list](screenshots/parts.webp) | ![Filterable net list](screenshots/nets.webp) |
+| **Images & PDF** | **Settings** |
+| ![Board pictures and PDF page](screenshots/images%20and%20PDF.webp) | ![Settings page](screenshots/settings.webp) |
+
+<details>
+<summary>About page</summary>
+
+![About page with the update checker](screenshots/about.webp)
+
+</details>
+
+## Features
+
+### Viewing
+
+- Pan, zoom, rotate, flip and mirror, with keyboard controls.
+- Part outlines, pin names, hover details and the net web. Select a pin to show its net.
+- An info panel with the selected parts and their pins.
+- Background pictures for each board side.
+- Notes on a board (right-click), stored like the original’s, so existing ones show up.
+
+### Search
+
+- Part and net lists, and finding a part or net by name.
 - A search window for three names at once, with substring, prefix and whole-name modes and suggestions.
-- Searching the PDF with whole-word and case options, and searching the board from the PDF (`--reversesearch`).
-- The original's behaviour settings: zoom and pan steps, flip mode, pin shapes and sizes and more.
-- Light or dark board colours, your own shortcuts, and import of the original's obv.conf.
-- Background pictures per board side, and "find in PDF" with SumatraPDF.
-- Tebo-ICT View (.tvw) files. They have no board outline, so a rectangle is drawn around the pins. Traces and
-  inner layers are not shown.
-- KiCad (.kicad_pcb) boards, and Eagle (.brd) boards saved as XML, which is Eagle 6 and later. Pads, nets and the
-  board outline are shown, but not traces, vias or copper areas.
-- BoardView (.bv) files, which are Access 2000 or later databases. Access 97 ones are not supported.
-- BRD, BRD2, BDV, BVR, BVR3, GenCAD and panel .cad, CST, ASC, FZ and CAE files. Encrypted FZ and CAE files need
-  your key, entered under Settings.
-- Notes on a board (right-click), stored like the original's, so existing ones show up.
-- Mirroring, the net web, and keyboard controls.
-- Part outlines, part and net lists, finding a part or net by name, selecting a pin to show its net.
-- An info panel with the selected parts and their pins, pin names on the board, hover details and view switches.
-- A switch to highlight all part names (View ▾).
-- A menu that folds down to icons.
-- Pan, zoom, rotate and flip, recent files, drag and drop.
-- The Mica backdrop on Windows 11 while the window has the focus.
+- Find in PDF with SumatraPDF, with whole-word and case options, and search the board from the PDF.
 
-## Updates
+### Customisation
 
-About ▸ Check for updates asks GitHub for the newest release and links to its download page. Nothing is contacted
-until you press the button, and nothing is installed automatically.
+- Light or dark board colours with a colour editor, and your own shortcuts.
+- Interface scale, font size, zoom and pan steps, flip mode, pin shapes and sizes and more.
+- Import of the original’s `obv.conf`.
+- A menu that folds down to icons, and the Mica backdrop on Windows 11.
+- Recent files and drag and drop.
 
-## Searching the board from the PDF
+## Supported formats
+
+| Format | Notes |
+| --- | --- |
+| BRD, BRD2, BDV, BVR, BVR3, CST, ASC | |
+| GenCAD and panel `.cad` | |
+| FZ, CAE | Encrypted files need your key. |
+| XZZPCB | Needs your key. |
+| Altium text PCB | |
+| KiCad `.kicad_pcb` | Pads, nets and outline; no traces, vias or copper areas. |
+| Eagle `.brd` | XML only (Eagle 6 and later); no traces, vias or copper areas. |
+| Tebo-ICT View `.tvw` | No traces or inner layers. A rectangle around the pins stands in for the outline. |
+| BoardView `.bv` | Access 2000 or later databases; Access 97 is not supported. |
+
+Keys are entered under **Settings**.
+
+## Search the board from the PDF
 
 `OpenBoardView --reversesearch "<name>"` hands a name to the running program, and
-`--reversesearch <file.pdf> "<name>"` to the window that has that PDF's board open. In SumatraPDF, add this to the
+`--reversesearch <file.pdf> "<name>"` to the window that has that PDF’s board open. In SumatraPDF, add this to the
 advanced settings:
 
 ```
@@ -53,17 +96,27 @@ SelectionHandlers [
 
 With Evince on Linux, selecting text after a PDF search from the board does the same.
 
-Not ported: the original's command line options other than a board file and `--reversesearch`, and its choice of
-renderer.
+## Updates
 
-```
+**About ▸ Check for updates** asks GitHub for the newest release and links to its download page. Nothing is contacted
+until you press the button, and nothing is installed automatically.
+
+## Build from source
+
+You need the [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0).
+
+```sh
 dotnet run --project tests/OpenBoardView.Tests
 dotnet run --project src/OpenBoardView.Desktop -- samples/demo.brd2
 ```
 
 The files in `samples` are made-up test boards.
 
+## Differences from the original
+
+The only command line options are a board file and `--reversesearch`, and there is no choice of renderer.
+
 ## Licence
 
-OpenBoardView.NET is under the GNU General Public License version 3 (`LICENSE`). It is based on OpenBoardView, which
-is under the MIT License; that notice is kept in `NOTICE.md`.
+OpenBoardView.NET is under the [GNU General Public License version 3](LICENSE). It is based on OpenBoardView, which is
+under the MIT License; that notice is kept in [NOTICE.md](NOTICE.md).
