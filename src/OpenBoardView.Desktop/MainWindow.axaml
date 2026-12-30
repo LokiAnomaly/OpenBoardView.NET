@@ -61,7 +61,7 @@
       </ListBox>
     </DockPanel>
 
-    <Grid Grid.Column="1" Margin="24,16">
+    <Grid Name="Pages" Grid.Column="1" Margin="20,16,24,16">
       <DockPanel Name="BoardPage">
         <Border DockPanel.Dock="Top" Classes="card" Padding="12,8">
           <StackPanel Spacing="8">

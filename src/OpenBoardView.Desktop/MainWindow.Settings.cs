@@ -244,6 +244,9 @@ public partial class MainWindow
     {
         Classes.Set("collapsed", collapsed);
         Root.ColumnDefinitions[0].Width = new GridLength(collapsed ? 56 : 180);
+        // The gap seen beside the menu matches the 24 on the right. The menu's own padding makes up the rest:
+        // 20 around the icons when collapsed, 4 beside the entries when expanded.
+        Pages.Margin = new Avalonia.Thickness(collapsed ? 4 : 20, 16, 24, 16);
     }
 
     /// <returns>Null, or why the settings could not be saved.</returns>
