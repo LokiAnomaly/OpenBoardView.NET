@@ -17,7 +17,7 @@
 
 </div>
 
-A rewrite of [OpenBoardView](https://github.com/OpenBoardView/OpenBoardView) for .NET.
+An independent .NET rewrite of [OpenBoardView](https://github.com/OpenBoardView/OpenBoardView), built with C# and Avalonia.
 
 ## Screenshots
 
