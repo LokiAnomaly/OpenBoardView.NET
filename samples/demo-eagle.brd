@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!DOCTYPE eagle SYSTEM "eagle.dtd">
+<eagle version="9.6.2">
+<drawing><board>
+<plain><wire x1="0" y1="0" x2="25.4" y2="0" width="0" layer="20"/>
+<wire x1="25.4" y1="0" x2="25.4" y2="12.7" width="0" layer="20" curve="180"/>
+<wire x1="25.4" y1="12.7" x2="0" y2="12.7" width="0" layer="20"/>
+<wire x1="0" y1="12.7" x2="0" y2="0" width="0" layer="20"/></plain>
+<libraries><library name="made-up"><packages><package name="TWO">
+<smd name="1" x="1" y="0" dx="0.6" dy="0.5" layer="1"/>
+<pad name="2" x="-1" y="0" drill="0.8" diameter="1.4"/>
+</package></packages></library></libraries>
+<elements>
+<element name="R1" library="made-up" package="TWO" value="10k" x="10" y="5" rot="R90"/>
+<element name="R2" library="made-up" package="TWO" value="1k" x="20" y="5" rot="MR0"/>
+</elements>
+<signals><signal name="GND"><contactref element="R1" pad="1"/><contactref element="R2" pad="1"/></signal></signals>
+</board></drawing>
+</eagle>

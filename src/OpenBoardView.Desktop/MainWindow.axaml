@@ -1,0 +1,364 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:OpenBoardView.Desktop"
+        x:Class="OpenBoardView.Desktop.MainWindow"
+        Title="OpenBoardView" Icon="/Assets/icon.ico" Width="1200" Height="820" MinWidth="720" MinHeight="500"
+        WindowStartupLocation="CenterScreen" FontFamily="{StaticResource TextFont}" FontSize="14">
+  <LayoutTransformControl Name="Scaler">
+  <Grid Name="Root" ColumnDefinitions="180,*">
+    <DockPanel Margin="4,8">
+      <Button Name="MenuButton" DockPanel.Dock="Top" Click="OnToggleSidebar" Background="Transparent" BorderThickness="0"
+              Width="40" Height="36" Padding="0" Margin="4,0,0,4" HorizontalAlignment="Left"
+              HorizontalContentAlignment="Center" ToolTip.Tip="Collapse or expand the menu">
+        <TextBlock Classes="glyph" Text="&#xE700;"/>
+      </Button>
+      <Border Name="CountsBox" DockPanel.Dock="Bottom">
+        <TextBlock Name="Status" Classes="note label" Margin="12,8"/>
+      </Border>
+      <ListBox Name="Nav" Background="Transparent" SelectionChanged="OnNavigate">
+        <ListBoxItem Classes="page" ToolTip.Tip="Board">
+          <Grid ColumnDefinitions="3,8,26,12,*">
+            <Border Classes="marker"/>
+            <TextBlock Grid.Column="2" Classes="glyph" Text="&#xE707;"/>
+            <TextBlock Grid.Column="4" Classes="label" Text="Board" VerticalAlignment="Center"/>
+          </Grid>
+        </ListBoxItem>
+        <ListBoxItem Classes="page" ToolTip.Tip="Parts">
+          <Grid ColumnDefinitions="3,8,26,12,*">
+            <Border Classes="marker"/>
+            <TextBlock Grid.Column="2" Classes="glyph" Text="&#xE950;"/>
+            <TextBlock Grid.Column="4" Classes="label" Text="Parts" VerticalAlignment="Center"/>
+          </Grid>
+        </ListBoxItem>
+        <ListBoxItem Classes="page" ToolTip.Tip="Nets">
+          <Grid ColumnDefinitions="3,8,26,12,*">
+            <Border Classes="marker"/>
+            <TextBlock Grid.Column="2" Classes="glyph" Text="&#xE968;"/>
+            <TextBlock Grid.Column="4" Classes="label" Text="Nets" VerticalAlignment="Center"/>
+          </Grid>
+        </ListBoxItem>
+        <ListBoxItem Classes="page" ToolTip.Tip="Images &amp; PDF">
+          <Grid ColumnDefinitions="3,8,26,12,*">
+            <Border Classes="marker"/>
+            <TextBlock Grid.Column="2" Classes="glyph" Text="&#xEB9F;"/>
+            <TextBlock Grid.Column="4" Classes="label" Text="Images &amp; PDF" VerticalAlignment="Center"/>
+          </Grid>
+        </ListBoxItem>
+        <ListBoxItem Classes="page" ToolTip.Tip="Settings">
+          <Grid ColumnDefinitions="3,8,26,12,*">
+            <Border Classes="marker"/>
+            <TextBlock Grid.Column="2" Classes="glyph" Text="&#xE713;"/>
+            <TextBlock Grid.Column="4" Classes="label" Text="Settings" VerticalAlignment="Center"/>
+          </Grid>
+        </ListBoxItem>
+        <ListBoxItem Classes="page" ToolTip.Tip="About">
+          <Grid ColumnDefinitions="3,8,26,12,*">
+            <Border Classes="marker"/>
+            <TextBlock Grid.Column="2" Classes="glyph" Text="&#xE946;"/>
+            <TextBlock Grid.Column="4" Classes="label" Text="About" VerticalAlignment="Center"/>
+          </Grid>
+        </ListBoxItem>
+      </ListBox>
+    </DockPanel>
+
+    <Grid Grid.Column="1" Margin="24,16">
+      <DockPanel Name="BoardPage">
+        <Border DockPanel.Dock="Top" Classes="card" Padding="12,8">
+          <StackPanel Spacing="8">
+            <DockPanel>
+              <Button Content="Open…" Click="OnOpen" Margin="0,0,8,0"/>
+              <Button Name="RecentButton" Content="Recent" Margin="0,0,8,0"/>
+              <Button DockPanel.Dock="Right" Content="Clear" Click="OnClear" Margin="8,0,0,0" ToolTip.Tip="Clear the selection"/>
+              <Button DockPanel.Dock="Right" Content="PDF" Click="OnPdfSearch" ToolTip.Tip="Find the selected part or net in the PDF" Margin="8,0,0,0"/>
+              <AutoCompleteBox Name="Search" PlaceholderText="Part or net name, then Enter" FilterMode="Contains"
+                               MinimumPrefixLength="1" MaxDropDownHeight="320"/>
+            </DockPanel>
+            <WrapPanel Name="ViewBar">
+              <WrapPanel.Styles>
+                <Style Selector="Button">
+                  <Setter Property="Margin" Value="0,0,4,0"/>
+                  <Setter Property="MinWidth" Value="34"/>
+                  <Setter Property="HorizontalContentAlignment" Value="Center"/>
+                </Style>
+              </WrapPanel.Styles>
+              <Button Content="−" Click="OnZoomOut" ToolTip.Tip="Zoom out"/>
+              <Button Content="+" Click="OnZoomIn" ToolTip.Tip="Zoom in"/>
+              <Button Content="⟲" Click="OnRotateBack" ToolTip.Tip="Rotate anticlockwise"/>
+              <Button Content="⟳" Click="OnRotate" ToolTip.Tip="Rotate clockwise"/>
+              <Button Content="Flip" Click="OnFlip"/>
+              <Button Content="Mirror" Click="OnMirror"/>
+              <Button Content="Fit" Click="OnFit" Margin="0,0,16,0"/>
+              <Button Content="View ▾" ToolTip.Tip="Choose what is shown">
+                <Button.Flyout>
+                  <Flyout Placement="BottomEdgeAlignedLeft">
+                    <StackPanel Orientation="Horizontal" Spacing="24">
+                    <StackPanel>
+                      <TextBlock Classes="note" Text="Board" Margin="0,0,0,4"/>
+                      <CheckBox Name="FillBoardBox" Content="Fill board" IsCheckedChanged="OnViewOption"/>
+                      <CheckBox Name="FillPartsBox" Content="Fill parts" IsCheckedChanged="OnViewOption"/>
+                      <CheckBox Name="PinsBox" Content="Pins" IsCheckedChanged="OnViewOption"/>
+                      <CheckBox Name="ImageBox" Content="Image" IsCheckedChanged="OnViewOption"/>
+                      <CheckBox Name="NetWebBox" Content="Net web" IsCheckedChanged="OnViewOption"/>
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock Classes="note" Text="Labels" Margin="0,0,0,4"/>
+                      <CheckBox Name="PartNamesBox" Content="Part names" IsCheckedChanged="OnViewOption"/>
+                      <CheckBox Name="HighlightNamesBox" Content="Highlight all part names" IsCheckedChanged="OnViewOption"/>
+                      <CheckBox Name="PinNamesBox" Content="Pin names" IsCheckedChanged="OnViewOption"/>
+                      <CheckBox Name="NotesBox" Content="Notes" IsCheckedChanged="OnViewOption"/>
+                    </StackPanel>
+                    <StackPanel>
+                      <TextBlock Classes="note" Text="Window" Margin="0,0,0,4"/>
+                      <CheckBox Name="InfoBox" Content="Info panel" IsCheckedChanged="OnViewOption"/>
+                      <CheckBox Name="PositionBox" Content="Position" IsCheckedChanged="OnViewOption"/>
+                      <CheckBox Name="FpsBox" Content="FPS" IsCheckedChanged="OnViewOption"/>
+                    </StackPanel>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+        <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
+          <TextBlock Name="Info" Classes="note"/>
+          <TextBlock Name="ReadoutText" Grid.Column="1" Classes="note" Margin="16,0,0,0"/>
+        </Grid>
+        <Border Name="NotePanel" DockPanel.Dock="Bottom" Classes="card" Padding="12,8" Margin="0,8,0,0" IsVisible="False">
+          <StackPanel Spacing="8">
+            <TextBlock Name="NoteTitle" Classes="note"/>
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Content="Cancel" Click="OnCancelNote" Margin="8,0,0,0"/>
+              <Button Name="DeleteNoteButton" DockPanel.Dock="Right" Content="Delete" Click="OnDeleteNote" Margin="8,0,0,0"/>
+              <Button DockPanel.Dock="Right" Content="Save" Click="OnSaveNote" Margin="8,0,0,0"/>
+              <TextBox Name="NoteText" PlaceholderText="Note" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="120"/>
+            </DockPanel>
+          </StackPanel>
+        </Border>
+        <Grid Name="BoardArea" ColumnDefinitions="*,8,300">
+          <Border Classes="card" Padding="0" Margin="0" ClipToBounds="True">
+            <local:BoardView x:Name="View"/>
+          </Border>
+          <Border Name="SearchPanel" Classes="card" Background="{DynamicResource SolidFill}" IsVisible="False"
+                  VerticalAlignment="Top" HorizontalAlignment="Center" MaxWidth="720" Margin="12" Padding="12,8">
+            <StackPanel Spacing="8">
+              <DockPanel>
+                <Button DockPanel.Dock="Right" Content="Close" Click="OnSearchClose"/>
+                <Button DockPanel.Dock="Right" Content="Reset" Click="OnSearchReset" Margin="0,0,8,0"/>
+                <Button DockPanel.Dock="Right" Content="Search" Click="OnSearchAll" Margin="0,0,8,0"/>
+                <TextBlock Classes="note" VerticalAlignment="Center" Text="Enter highlights all matches, Esc closes."/>
+              </DockPanel>
+              <WrapPanel>
+                <CheckBox Name="SearchPartsBox" Content="Components" IsChecked="True" Margin="0,0,12,0" IsCheckedChanged="OnSearchOption"/>
+                <CheckBox Name="SearchNetsBox" Content="Nets" IsChecked="True" Margin="0,0,12,0" IsCheckedChanged="OnSearchOption"/>
+                <CheckBox Name="DetailsBox" Content="Including details" Margin="0,0,24,0" IsCheckedChanged="OnSearchOption"/>
+                <RadioButton Name="SubstringMode" GroupName="SearchMode" Content="Substring" IsChecked="True" Margin="0,0,12,0" IsCheckedChanged="OnSearchOption"/>
+                <RadioButton Name="PrefixMode" GroupName="SearchMode" Content="Prefix" Margin="0,0,12,0" IsCheckedChanged="OnSearchOption"/>
+                <RadioButton Name="WholeMode" GroupName="SearchMode" Content="Whole" IsCheckedChanged="OnSearchOption"/>
+              </WrapPanel>
+              <Grid Name="SearchColumns" ColumnDefinitions="*,*,*" MinWidth="520"/>
+            </StackPanel>
+          </Border>
+          <GridSplitter Name="InfoSplitter" Grid.Column="1" Background="Transparent" ResizeDirection="Columns"/>
+          <Border Name="InfoPanel" Grid.Column="2" Classes="card" Padding="12,8,3,8" Margin="0">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,9,8">
+                <TextBlock Name="BoardSummary" Classes="note" Text="No board loaded."/>
+                <CheckBox Name="ZoomNetBox" Content="Zoom on selected net" IsCheckedChanged="OnViewOption"/>
+                <CheckBox Name="PartsNetBox" Content="Select all parts on net" IsCheckedChanged="OnViewOption"/>
+                <CheckBox Name="PdfWholeBox" Content="PDF: whole words only" IsCheckedChanged="OnViewOption"/>
+                <CheckBox Name="PdfCaseBox" Content="PDF: case sensitive" IsCheckedChanged="OnViewOption"/>
+              </StackPanel>
+              <ScrollViewer Name="InfoScroll" HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Name="InfoContent" Spacing="12" VerticalAlignment="Top" Margin="0,0,9,0"/>
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+        </Grid>
+      </DockPanel>
+
+      <DockPanel Name="PartsPage" IsVisible="False">
+        <TextBlock DockPanel.Dock="Top" Classes="title" Text="Parts"/>
+        <TextBox Name="PartsFilter" DockPanel.Dock="Top" PlaceholderText="Filter parts" Margin="0,0,0,8"/>
+        <TextBlock Name="PartsCount" DockPanel.Dock="Bottom" Classes="note" Margin="0,8,0,0"/>
+        <Border Classes="card" Padding="4" Margin="0">
+          <ListBox Name="PartsList" Background="Transparent"/>
+        </Border>
+      </DockPanel>
+
+      <DockPanel Name="NetsPage" IsVisible="False">
+        <TextBlock DockPanel.Dock="Top" Classes="title" Text="Nets"/>
+        <TextBox Name="NetsFilter" DockPanel.Dock="Top" PlaceholderText="Filter nets" Margin="0,0,0,8"/>
+        <TextBlock Name="NetsCount" DockPanel.Dock="Bottom" Classes="note" Margin="0,8,0,0"/>
+        <Border Classes="card" Padding="4" Margin="0">
+          <ListBox Name="NetsList" Background="Transparent"/>
+        </Border>
+      </DockPanel>
+
+      <ScrollViewer Name="FilesPage" IsVisible="False" Margin="0,0,-24,0">
+        <StackPanel Margin="0,0,16,0">
+          <TextBlock Classes="title" Text="Images &amp; PDF"/>
+          <TextBlock Name="FilesNote" Classes="note" Margin="0,0,0,8" Text="Open a board file first."/>
+          <StackPanel Name="FilesPanel"/>
+        </StackPanel>
+      </ScrollViewer>
+
+      <ScrollViewer Name="SettingsPage" IsVisible="False" Margin="0,0,-24,0">
+      <StackPanel Margin="0,0,16,0">
+        <TextBlock Classes="title" Text="Settings"/>
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="FZ key" FontWeight="SemiBold"/>
+            <TextBlock Classes="note" Text="Needed for encrypted .fz files. Paste the 44 numbers, for example the FZKey value from your obv.conf."/>
+            <TextBox Name="FzKeyBox" AcceptsReturn="True" TextWrapping="Wrap" Height="160"/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Button Content="Save" Click="OnSaveKey"/>
+              <TextBlock Name="KeyStatus" Classes="note" VerticalAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="CAE key" FontWeight="SemiBold"/>
+            <TextBlock Classes="note" Text="Needed for encrypted ASRock .cae files."/>
+            <TextBox Name="CaeKeyBox" AcceptsReturn="True" TextWrapping="Wrap" Height="100"/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Button Content="Save" Click="OnSaveCaeKey"/>
+              <TextBlock Name="CaeKeyStatus" Classes="note" VerticalAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="XZZPCB key" FontWeight="SemiBold"/>
+            <TextBlock Classes="note" Text="Needed for .pcb files from XZZ. A number starting with 0x."/>
+            <TextBox Name="XzzKeyBox"/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Button Content="Save" Click="OnSaveXzzKey"/>
+              <TextBlock Name="XzzKeyStatus" Classes="note" VerticalAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Settings from the original" FontWeight="SemiBold"/>
+            <TextBlock Classes="note" Text="Takes the keys, colours, shortcuts and SumatraPDF path from an obv.conf."/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Button Content="Import obv.conf…" Click="OnImport"/>
+              <TextBlock Name="ImportStatus" Classes="note" VerticalAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Size" FontWeight="SemiBold"/>
+            <TextBlock Classes="note" Text="Interface scale comes on top of the system's display scaling."/>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <TextBlock Text="Scale %" VerticalAlignment="Center"/>
+              <ComboBox Name="ScaleBox" MinWidth="90" Margin="0,0,16,0" SelectionChanged="OnSizes"/>
+              <TextBlock Text="Font size" VerticalAlignment="Center"/>
+              <ComboBox Name="FontSizeBox" MinWidth="90" SelectionChanged="OnSizes"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Board colours" FontWeight="SemiBold"/>
+            <CheckBox Name="LightBox" Content="Light theme" IsCheckedChanged="OnTheme"/>
+            <Expander Header="Edit colours" HorizontalAlignment="Stretch">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="note" Text="Changes show on the board straight away and are kept separately for the light and the dark theme. Values are 0xRRGGBBAA, as in obv.conf."/>
+                <StackPanel Name="ColorsPanel" Spacing="4"/>
+              </StackPanel>
+            </Expander>
+            <Button Content="Restore this theme's colours" Click="OnResetColors"/>
+          </StackPanel>
+        </Border>
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Behaviour" FontWeight="SemiBold"/>
+            <Expander Header="Zoom, flip, pins and more" HorizontalAlignment="Stretch">
+              <StackPanel Name="BehaviourPanel" Spacing="4"/>
+            </Expander>
+            <Button Content="Restore defaults" Click="OnResetBehaviour"/>
+          </StackPanel>
+        </Border>
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="Controls" FontWeight="SemiBold"/>
+            <TextBlock Classes="note" Text="Mouse: drag to pan and use the wheel to zoom. Click a pin to see its net, or a part to select it; hold Ctrl to select several. Ctrl also makes zooming and panning finer. Middle-click flips. Right-click to add or edit a note. You can drop a board file on the window."/>
+            <TextBlock Text="Shortcuts" FontWeight="SemiBold" Margin="0,8,0,0"/>
+            <TextBlock Classes="note" Text="Separate several keys with commas, for example: R, Period. Add Ctrl+, Alt+ or Shift+ in front where wanted."/>
+            <StackPanel Name="KeysPanel" Spacing="4"/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Button Content="Save" Click="OnSaveKeys"/>
+              <Button Content="Restore defaults" Click="OnResetKeys"/>
+              <TextBlock Name="KeysStatus" Classes="note" VerticalAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+        <Border Classes="card">
+          <StackPanel Spacing="8">
+            <TextBlock Text="SumatraPDF" FontWeight="SemiBold"/>
+            <TextBlock Classes="note" Text="Path to SumatraPDF.exe. Leave empty to look in the usual places."/>
+            <TextBlock Classes="note" Text="To search the board from the PDF, add a selection handler in SumatraPDF's advanced settings that runs: &quot;&lt;path to&gt;\OpenBoardView.exe&quot; --reversesearch &quot;${selection}&quot;"/>
+            <TextBox Name="SumatraBox"/>
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <Button Content="Save" Click="OnSaveSumatra"/>
+              <TextBlock Name="SumatraStatus" Classes="note" VerticalAlignment="Center"/>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+      </ScrollViewer>
+
+      <ScrollViewer Name="AboutPage" IsVisible="False" Margin="0,0,-24,0">
+        <StackPanel Margin="0,0,16,0">
+          <TextBlock Classes="title" Text="About"/>
+          <Border Classes="card">
+            <StackPanel Orientation="Horizontal" Spacing="16">
+              <Image Source="/Assets/icon.png" Width="48" Height="48"/>
+              <StackPanel VerticalAlignment="Center" Spacing="2">
+                <TextBlock Name="VersionText" FontWeight="SemiBold"/>
+                <TextBlock Classes="note" Text="Board file viewer for circuit board repair, .NET edition."/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Made by Loki Δ∇∆ (LokiAnomaly)" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Classes="note" Text="Copyright © 2026 LokiAnomaly. Open source under GPL-3.0, without any warranty."/>
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Based on OpenBoardView by Chloridite and contributors" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Classes="note" Text="MIT License. Copyright © 2016."/>
+              <Button Content="github.com/OpenBoardView/OpenBoardView" Click="OnOpenUpstream" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Project" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Classes="note" Text="Source code, releases and issue tracker"/>
+              <Button Content="github.com/LokiAnomaly/OpenBoardView.NET" Click="OnOpenRepository" Classes="accent" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
+            <StackPanel Spacing="2">
+              <TextBlock Text="Settings" FontWeight="SemiBold" TextWrapping="Wrap"/>
+              <TextBlock Classes="note" Name="SettingsFolderText"/>
+              <Button Content="Open folder" Click="OnOpenSettingsFolder" HorizontalAlignment="Left" Margin="0,8,0,0"/>
+            </StackPanel>
+          </Border>
+          <Expander Header="Read the licences" HorizontalAlignment="Stretch">
+            <ScrollViewer MaxHeight="360">
+              <SelectableTextBlock Name="LicenseText" TextWrapping="Wrap" FontSize="12"/>
+            </ScrollViewer>
+          </Expander>
+        </StackPanel>
+      </ScrollViewer>
+    </Grid>
+  </Grid>
+  </LayoutTransformControl>
+</Window>

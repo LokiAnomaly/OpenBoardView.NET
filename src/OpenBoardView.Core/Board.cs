@@ -1,0 +1,134 @@
+namespace OpenBoardView.Core;
+
+public sealed record Bounds(double Left, double Bottom, double Right, double Top)
+{
+    public double Width => Right - Left;
+    public double Height => Top - Bottom;
+
+    public static Bounds Of(IReadOnlyCollection<BoardPoint> points) => points.Count == 0
+        ? new(0, 0, 0, 0)
+        : new(points.Min(p => p.X), points.Min(p => p.Y), points.Max(p => p.X), points.Max(p => p.Y));
+}
+
+public sealed record Component(Part Part, IReadOnlyList<Pin> Pins, Bounds Bounds, PartShape Shape)
+{
+    public string Name => Part.Name;
+    public bool IsTestPads => Name.StartsWith(BoardFile.TestPadPart, StringComparison.Ordinal);
+}
+
+/// <summary>A loaded file, arranged for drawing and searching.</summary>
+public sealed class Board
+{
+    private const int Margin = 200;
+
+    public Board(BoardFile file)
+    {
+        Pins = file.Pins;
+        var pinsByPart = file.Pins.ToLookup(p => p.Part);
+        Components = file.Parts.Select((part, i) =>
+        {
+            var pins = pinsByPart[i + 1].ToList();
+            var points = pins.Count > 0 ? pins.Select(p => p.Position).ToList() : [part.P1, part.P2];
+            var bounds = Bounds.Of(points);
+            var pad = file.HasPadSizes && pins.Count > 0 ? pins.Max(p => p.Radius) : 0;
+            var shape = PartShape.For(part.Name, pins.Select(p => p.Position).ToList(), bounds, pad);
+            // The pin size comes from the file where it has real ones, else from the kind of part.
+            foreach (var pin in pins)
+                if (!file.HasPadSizes || pin.Radius <= 0) pin.Radius = shape.PinRadius;
+            return new Component(part, pins, bounds, shape);
+        }).ToList();
+        DrawOrder = Components.OrderByDescending(c => c.Bounds.Width * c.Bounds.Height).ToList();
+        Nets = file.Pins.Where(p => IsConnected(p.Net)).ToLookup(p => p.Net, StringComparer.OrdinalIgnoreCase);
+
+        Segments = file.Segments;
+        Outline = UprightOutline(file.Outline, file.Pins);
+        if (Outline.Count < 3 && Segments.Count < 3)
+        {
+            var b = Bounds.Of(file.Pins.Select(p => p.Position).ToList());
+            int l = (int)b.Left - Margin, r = (int)b.Right + Margin, d = (int)b.Bottom - Margin, u = (int)b.Top + Margin;
+            Outline = [new(l, d), new(r, d), new(r, u), new(l, u), new(l, d)];
+        }
+        Bounds = Bounds.Of([.. Outline, .. Segments.SelectMany(s => new[] { s.From, s.To })]);
+    }
+
+    public IReadOnlyList<BoardPoint> Outline { get; }
+
+    /// <summary>Largest first, so that a large part never covers a small one.</summary>
+    public IReadOnlyList<Component> DrawOrder { get; }
+    public IReadOnlyList<(BoardPoint From, BoardPoint To)> Segments { get; }
+    public IReadOnlyList<Pin> Pins { get; }
+    public IReadOnlyList<Component> Components { get; }
+    public ILookup<string, Pin> Nets { get; }
+    public Bounds Bounds { get; }
+
+    /// <summary>
+    /// Some BRD2 files have their outline upside down. As the original does, turn it over if fewer pins
+    /// fall outside it that way.
+    /// </summary>
+    private static IReadOnlyList<BoardPoint> UprightOutline(IReadOnlyList<BoardPoint> outline, IReadOnlyList<Pin> pins)
+    {
+        if (outline.Count < 3) return outline;
+        var top = outline.Max(p => p.Y);
+        var turned = outline.Select(p => new BoardPoint(p.X, top - p.Y)).ToList();
+        var outside = CountOutside(outline, pins);
+        return outside > 0 && outside > CountOutside(turned, pins) ? turned : outline;
+    }
+
+    /// <summary>Pins with an even number of outline crossings both to the left and to the right.</summary>
+    private static int CountOutside(IReadOnlyList<BoardPoint> outline, IReadOnlyList<Pin> pins)
+    {
+        // The outline can hold several loops one after another: the step from one to the next is not an edge.
+        var edges = new List<(BoardPoint A, BoardPoint B)>();
+        var start = outline[0];
+        var first = true;
+        for (var i = 0; i < outline.Count - 1; i++)
+        {
+            BoardPoint a = outline[i], b = outline[i + 1];
+            if (a == b) continue;
+            edges.Add((a, b));
+            if (!first && b == start && i < outline.Count - 2)
+            {
+                start = outline[i + 2];
+                first = true;
+                i++;
+            }
+            else first = false;
+        }
+
+        var outside = 0;
+        foreach (var pin in pins)
+        {
+            var at = pin.Position;
+            int left = 0, right = 0;
+            foreach (var (a, b) in edges)
+            {
+                if (!(a.Y > at.Y && b.Y < at.Y || a.Y < at.Y && b.Y > at.Y)) continue;
+                var x = a.X + (double)(b.X - a.X) * (at.Y - a.Y) / (b.Y - a.Y);
+                if (x > at.X) right++;
+                else if (x < at.X) left++;
+            }
+            if (left % 2 == 0 && right % 2 == 0) outside++;
+        }
+        return outside;
+    }
+
+    public static bool IsConnected(string net) =>
+        net.Length > 0 && !net.StartsWith("UNCONNECTED", StringComparison.Ordinal);
+
+    public Component ComponentOf(Pin pin) => Components[pin.Part - 1];
+
+    /// <summary>Parts in natural order (R2 before R10), without the test pads.</summary>
+    public IReadOnlyList<Component> PartList(string filter = "") => Components
+        .Where(c => !c.IsTestPads && c.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(c => c.Name, NaturalOrder.Instance)
+        .ToList();
+
+    /// <summary>Connected nets in natural order.</summary>
+    public IReadOnlyList<IGrouping<string, Pin>> NetList(string filter = "") => Nets
+        .Where(n => n.Key.Contains(filter, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(n => n.Key, NaturalOrder.Instance)
+        .ToList();
+
+    public Component? FindComponent(string name) =>
+        Components.FirstOrDefault(c => !c.IsTestPads && c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+}

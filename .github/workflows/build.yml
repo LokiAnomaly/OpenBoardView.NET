@@ -1,0 +1,62 @@
+name: Build
+
+on:
+  push:
+    tags: ["v*"]
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64 }
+          - { os: ubuntu-latest, rid: linux-x64 }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test
+        run: dotnet run --project tests/OpenBoardView.Tests -c Release
+
+      - name: Publish (standalone)
+        run: dotnet publish src/OpenBoardView.Desktop -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o out
+
+      - name: Check that the window draws a board (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $p = Start-Process out/OpenBoardView.exe -PassThru -RedirectStandardOutput smoke.log -RedirectStandardError smoke.err `
+            -ArgumentList "--smoke-test samples/demo.brd2"
+          $null = $p.Handle
+          if (-not $p.WaitForExit(90000)) { $p.Kill(); Get-Content smoke.err; throw "The app did not finish starting." }
+          Get-Content smoke.log, smoke.err
+          if ($p.ExitCode -ne 0) { throw "The app failed (exit code $($p.ExitCode))." }
+
+      - name: Check that the window draws a board (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libice6 libsm6 libfontconfig1
+          timeout 90 xvfb-run -a out/OpenBoardView --smoke-test samples/demo.brd2
+
+      # A tar.gz keeps the executable bit on Linux.
+      - name: Pack (Linux)
+        if: runner.os == 'Linux'
+        run: tar -czf OpenBoardView-linux-x64.tar.gz -C out .
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OpenBoardView-${{ matrix.rid }}
+          path: ${{ runner.os == 'Linux' && 'OpenBoardView-linux-x64.tar.gz' || 'out' }}
+          if-no-files-found: error

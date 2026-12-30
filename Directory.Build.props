@@ -1,0 +1,11 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.2.0</Version>
+    <Authors>Loki Δ∇∆ (LokiAnomaly)</Authors>
+    <Copyright>Copyright © 2026 Loki Δ∇∆ (LokiAnomaly). GPL-3.0-only.</Copyright>
+    <RepositoryUrl>https://github.com/LokiAnomaly/OpenBoardView.NET</RepositoryUrl>
+  </PropertyGroup>
+</Project>

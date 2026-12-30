@@ -1,0 +1,330 @@
+using System.Text;
+using OpenBoardView.Core;
+using OpenBoardView.Core.Formats;
+
+// "--dump <file> [fz key]" prints what was read, for comparison with the C++ readers.
+if (args is ["--dump", var dumpPath, ..])
+{
+    var f = BoardLoader.Load(dumpPath, FzReader.ParseKey(args.ElementAtOrDefault(2)),
+        xzzKey: XzzReader.ParseKey(args.ElementAtOrDefault(2)));
+    var o = new StringBuilder();
+    var full = !dumpPath.EndsWith(".brd") && !dumpPath.EndsWith(".brd2");
+    foreach (var p in f.Outline) o.Append($"O {p.X} {p.Y}\n");
+    foreach (var (a, b) in f.Segments) o.Append($"S {a.X} {a.Y} {b.X} {b.Y}\n");
+    foreach (var p in f.Parts)
+        o.Append($"P {p.Name} {(int)p.Side} {(p.ThroughHole ? 1 : 0)}{(full ? "" : $" {p.PinIndex}")} {p.P1.X} {p.P1.Y} {p.P2.X} {p.P2.Y}\n");
+    foreach (var p in f.Pins)
+        o.Append($"I {p.Position.X} {p.Position.Y} {p.Probe} {p.Part} {(int)p.Side} {p.Net}" +
+                 (full ? $" {p.Number ?? "-"} {p.Name ?? "-"} {p.Radius.ToString("F4", System.Globalization.CultureInfo.InvariantCulture)}" : "") + "\n");
+    foreach (var n in f.Nails) o.Append($"N {n.Probe} {n.Position.X} {n.Position.Y} {(int)n.Side} {n.Net}\n");
+    Console.OutputEncoding = new UTF8Encoding(false);
+    Console.Write(o);
+    return 0;
+}
+
+var samples = Path.Combine(AppContext.BaseDirectory, "../../../../../samples");
+var failed = 0;
+void Check(string name, bool ok)
+{
+    Console.WriteLine($"{(ok ? "ok  " : "FAIL")} {name}");
+    if (!ok) failed++;
+}
+
+var brd = BoardLoader.Load(Path.Combine(samples, "demo.brd"));
+Check("BRD counts", brd.Parts.Count == 3 && brd.Pins.Count == 5 && brd.Nails.Count == 2);
+Check("BRD net taken from nail", brd.Pins[2].Net == "LENOVO_NET");
+Check("BRD UTF-8 net name", brd.Nails[1].Net == "MüNET");
+var encoded = BoardLoader.Load(Path.Combine(samples, "demo-encoded.brd"));
+Check("encoded BRD matches plain", encoded.Pins.Select(p => (p.Position, p.Net)).SequenceEqual(brd.Pins.Select(p => (p.Position, p.Net))));
+
+var file = BoardLoader.Load(Path.Combine(samples, "demo.brd2"));
+var board = new Board(file);
+Check("BRD2 loads without warnings", file.Warnings.Count == 0);
+Check("BRD2 pins belong to parts", board.Components.Sum(c => c.Pins.Count) == file.Pins.Count);
+Check("search ignores case", board.FindComponent("u1") is { Pins.Count: 64 });
+Check("nets are grouped", board.Nets["gnd"].Any());
+
+var view = new ViewTransform();
+view.Resize(800, 600);
+view.Fit(board.Bounds);
+var roundTrips = true;
+for (var turn = 0; turn < 8; turn++)
+{
+    var (sx, sy) = view.ToScreen(123, 456);
+    var (x, y) = view.ToBoard(sx, sy);
+    roundTrips &= Math.Abs(x - 123) < 1e-6 && Math.Abs(y - 456) < 1e-6;
+    var under = view.ToBoard(100, 50);
+    view.Zoom(1.5, 100, 50);
+    var after = view.ToBoard(100, 50);
+    roundTrips &= Math.Abs(under.X - after.X) < 1e-6 && Math.Abs(under.Y - after.Y) < 1e-6;
+    var before = view.ToScreen(123, 456);
+    view.Pan(10, -20);
+    var moved = view.ToScreen(123, 456);
+    roundTrips &= Math.Abs(moved.X - before.X - 10) < 1e-6 && Math.Abs(moved.Y - before.Y + 20) < 1e-6;
+    view.Rotate();
+    if (turn == 3) view.Flip();
+}
+Check("view transform: all rotations and both sides", roundTrips);
+
+var cad = BoardLoader.Load(Path.Combine(samples, "demo.cad"));
+Check("GenCAD drops the duplicate component", cad.Parts.Count == 7 && cad.Segments.Count > 8);
+Check("GenCAD outline comes from the segments", new Board(cad).Bounds is { Width: 1000, Height: 900 });
+Check("GenCAD part info has the device and shape", cad.Parts.Any(p => p.ManufacturerCode?.StartsWith("10k_1% SHAPE ") == true));
+
+var fzKey = FzReader.ParseKey(File.ReadAllText(Path.Combine(samples, "demo.fz.key")));
+var fz = BoardLoader.Load(Path.Combine(samples, "demo.fz"), fzKey);
+Check("encrypted FZ loads with its key", fz.Parts.Count == 2 && fz.Pins.Count == 3 && fz.Parts[1].ManufacturerCode == "CAP 1uF");
+
+string Error(uint[]? key)
+{
+    try { BoardLoader.Load(Path.Combine(samples, "demo.fz"), key); return ""; }
+    catch (InvalidDataException e) { return e.Message; }
+}
+Check("FZ without a key says so", Error(null).Contains("encrypted"));
+var wrong = fzKey!.ToArray();
+wrong[5] ^= 3; // same parity, different key
+Check("FZ with a wrong key is rejected", FzReader.IsValidKey(wrong) && Error(wrong).Length > 0);
+
+PartShape Shape(string name, params (int X, int Y)[] at)
+{
+    var points = at.Select(p => new BoardPoint(p.X, p.Y)).ToList();
+    return PartShape.For(name, points, Bounds.Of(points));
+}
+var resistor = Shape("R1", (0, 0), (30, 0));
+Check("0402 passive gets its pin size", resistor.PinRadius == 10 && resistor.Outline.Count == 4);
+var capacitor = Shape("C1", (0, 0), (100, 100));
+Check("large capacitor is angled and marked", capacitor.Circle is not null && capacitor.Outline.Any(p => p.X % 1 != 0));
+var tilted = Shape("U1", (0, 0), (100, 100), (50, 150), (-50, 50), (25, 75));
+double Side(int i) => Math.Sqrt(Math.Pow(tilted.Outline[i + 1].X - tilted.Outline[i].X, 2) + Math.Pow(tilted.Outline[i + 1].Y - tilted.Outline[i].Y, 2));
+Check("tilted IC gets the smallest rectangle",
+    tilted.Hull.Count == 0 && Math.Abs(Side(0) * Side(1) - (100 * Math.Sqrt(2) + 14 + 6) * (50 * Math.Sqrt(2) + 14 + 6)) < 1e-6);
+var scattered = Shape("CN2", (0, 0), (1000, 30), (970, 1000), (-30, 960), (500, 500));
+Check("scattered pins give an upright box", scattered.Outline.Select(p => p.X).Distinct().Count() == 2);
+Check("parts with coinciding pins do not fail", Shape("U2", (5, 5), (5, 5), (5, 5), (5, 5)).Outline.Count == 4);
+Check("natural order", new[] { "R10", "r2", "C1", "R2A" }.Order(NaturalOrder.Instance).SequenceEqual(["C1", "r2", "R2A", "R10"]));
+Check("part list is filtered and sorted", board.PartList("c1").Select(c => c.Name).SequenceEqual(["C1", "C10", "C11", "C12"]));
+Check("net list is filtered", board.NetList("i2c").Select(n => n.Key).SequenceEqual(["I2C_SCL", "I2C_SDA"]));
+
+foreach (var (sample, parts, pins) in new[]
+         {
+             ("demo.bdv", 2, 3), ("demo-long.bdv", 1, 199), ("demo.bvr", 2, 3), ("demo.bvr3", 2, 3),
+             ("demo-panel.cad", 2, 3), ("demo.cst", 4, 4), ("asc/pins.asc", 2, 3),
+         })
+{
+    var loaded = BoardLoader.Load(Path.Combine(samples, sample));
+    Check($"{sample} loads", loaded.Parts.Count == parts && loaded.Pins.Count == pins && new Board(loaded).Bounds.Width > 0);
+}
+Check("CAE takes its own key, not an FZ key", !FzReader.IsValidKey(fzKey, cae: true));
+
+var folder = Directory.CreateTempSubdirectory().FullName;
+var notes = new AnnotationStore(Path.Combine(folder, "my.board.brd"));
+Check("annotation database is named like the original's", notes.DatabasePath.EndsWith("my.board_brd.sqlite3"));
+Check("reading does not create a database", notes.Load().Count == 0 && !File.Exists(notes.DatabasePath));
+notes.Add(1, -50, 70, "GND", "U1", "A1", "kurz gegen Masse – \"C5\"");
+notes.Add(0, 1, 2, "", "", "", "second");
+var saved = notes.Load();
+Check("annotations are saved", saved.Count == 2 && saved[0] is { Side: 1, X: -50, Y: 70, Part: "U1" } && saved[0].Note.EndsWith("\"C5\""));
+notes.Update(saved[0].Id, "changed");
+notes.Remove(saved[1].Id);
+Check("annotations can be changed and removed", notes.Load() is [{ Note: "changed" }]);
+Directory.Delete(folder, true);
+
+var mirrored = new ViewTransform();
+mirrored.Resize(800, 600);
+mirrored.Mirror();
+mirrored.Rotate(-1);
+var (mx, my) = mirrored.ToScreen(12, 34);
+var back = mirrored.ToBoard(mx, my);
+Check("mirrored and turned view maps back", mirrored.Rotation == 3 && Math.Abs(back.X - 12) < 1e-9 && Math.Abs(back.Y - 34) < 1e-9);
+
+var rejected = false;
+try { BoardLoader.Read("hello"u8.ToArray()); } catch (InvalidDataException) { rejected = true; }
+var altium = BoardLoader.Load(Path.Combine(samples, "demo-altium.pcbdoc"));
+Check("Altium text loads", altium.Parts.Count == 2 && altium.Pins.Count == 4 && altium.Segments.Count > 3);
+Check("Altium pad without a net is NC", altium.Pins.Any(p => p.Net == "NC"));
+var xzzKey = XzzReader.ParseKey(File.ReadAllText(Path.Combine(samples, "demo.pcb.key")));
+foreach (var name in new[] { "demo.pcb", "demo-masked.pcb" })
+{
+    var xzz = BoardLoader.Load(Path.Combine(samples, name), xzzKey: xzzKey);
+    Check($"{name} loads", xzz.Parts.Count == 3 && xzz.Pins.Count == 6 && xzz.Pins[0].Net == "GND");
+}
+Check("XZZPCB without a key says so", Rejects(() => BoardLoader.Load(Path.Combine(samples, "demo.pcb")), "XZZPCB key"));
+Check("XZZPCB with another key is rejected",
+    Rejects(() => BoardLoader.Load(Path.Combine(samples, "demo.pcb"), xzzKey: xzzKey ^ 0x0600000000000000), "wrong"));
+var allegro = new byte[0x100];
+"all"u8.CopyTo(allegro.AsSpan(0xf8));
+Check("Allegro is named", Rejects(() => BoardLoader.Read(allegro), "Allegro"));
+
+var darkColours = BoardColors.For(false);
+var changedColours = BoardColors.For(true, new Dictionary<string, string> { ["pinDefaultColor"] = "0x11223344", ["boardFillColor"] = "oops" });
+Check("theme colours", darkColours["backgroundColor"] == 0x000000ff && changedColours["pinDefaultColor"] == 0x11223344 &&
+                       changedColours["boardFillColor"] == 0xddddddff);
+
+var keys = new KeyMap();
+Check("default keys", keys.ActionFor("O", true) == "Open" && keys.ActionFor("Space", false) == "Flip" && keys.ActionFor("O", false) is null);
+var ownKeys = new KeyMap(new Dictionary<string, string> { ["Mirror"] = KeyMap.FromObv("R|ModCtrl~M") });
+Check("changed keys win", ownKeys.ActionFor("R", false) == "Mirror" && ownKeys.ActionFor("M", true) == "Mirror" &&
+                          ownKeys.ActionFor("M", false) is null && ownKeys.ActionFor("Period", false) == "RotateCW");
+
+var boardFolder = Directory.CreateTempSubdirectory().FullName;
+try
+{
+    var boardPath = Path.Combine(boardFolder, "board.brd");
+    var conf = Path.Combine(boardFolder, "board.conf");
+    File.WriteAllLines(conf, ["# kept", "Other = 1", "TopImageFile = top.png", "TopImageScalingX = 2.5", "PDFFilePath = docs/a.pdf"]);
+    var config = BoardConfig.Load(boardPath);
+    Check("board .conf is read", config.Top.File == Path.Combine(boardFolder, "top.png") && config.Top.ScalingX == 2.5 &&
+                                 config.PdfPath == Path.Combine(boardFolder, "docs", "a.pdf") && config.Bottom.File == "");
+    config.Top.OffsetX = -40;
+    config.Save();
+    var again = BoardConfig.Load(boardPath);
+    Check("board .conf is saved and other lines kept", again.Top.OffsetX == -40 && again.Top.ScalingX == 2.5 &&
+        File.ReadAllLines(conf).Take(2).SequenceEqual(["# kept", "Other = 1"]));
+    Check("PDF defaults to the board's name", BoardConfig.Load(Path.Combine(boardFolder, "x.cad")).PdfPath == Path.Combine(boardFolder, "x.pdf"));
+}
+finally
+{
+    Directory.Delete(boardFolder, true);
+}
+var picture = new BackgroundImage { OffsetX = 10, OffsetY = 20, ScalingX = 2 };
+Check("picture is placed upright", picture.ToBoard(0, 0, 100, 50) == (10, 70) && picture.ToBoard(100, 50, 100, 50) == (210, 20));
+
+static bool Rejects(Action load, string message)
+{
+    try { load(); return false; }
+    catch (InvalidDataException e) { return e.Message.Contains(message); }
+}
+
+Check("unknown file is rejected", rejected);
+
+Check("colour names read as words", BoardColors.Label("pinSameNetFillColor") == "Pin same net fill" &&
+                                   BoardColors.Label("pinA1PadColor") == "Pin a1 pad");
+Check("colours are written as in obv.conf", BoardColors.TryParse(BoardColors.Format(0x0300c3ff), out var rgba) && rgba == 0x0300c3ff);
+Check("position is shown in inches and millimetres",
+    Readout.Position(1000, -500) == "Position: 1.000\", -0.500\" (25.40, -12.70 mm)");
+
+{
+    var demo = new Board(BoardLoader.Load(Path.Combine(samples, "demo.brd2")));
+    var part = demo.PartList()[0];
+    Check("search finds a part by substring, prefix and whole name",
+        Searcher.Parts(demo, part.Name[^1..], SearchMode.Substring, false).Contains(part) &&
+        Searcher.Parts(demo, part.Name[..1], SearchMode.Prefix, false).Contains(part) &&
+        Searcher.Parts(demo, part.Name.ToLowerInvariant(), SearchMode.Whole, false).SequenceEqual([part]) &&
+        Searcher.Parts(demo, "", SearchMode.Substring, false).Count == 0);
+    var net = demo.NetList()[0].Key;
+    Check("search finds a net", Searcher.Nets(demo, net, SearchMode.Whole, false).SequenceEqual([net]));
+}
+Check("close names are suggested, the closest first",
+    Searcher.Suggest(["PP3V3_S0", "PP3V4_S0", "PP5V_S0", "GND"], "pp3v4").SequenceEqual(["PP3V4_S0", "PP3V3_S0"]) &&
+    Searcher.Suggest(["GND"], "XYZ123").Count == 0);
+{
+    var turning = new ViewTransform { FlipVertically = true };
+    turning.Resize(800, 600);
+    turning.CenterOn(0, 0);
+    var before = turning.ToScreen(10, 20);
+    turning.Flip();
+    var after = turning.ToScreen(10, 20);
+    Check("flipping upside down keeps left and right", turning.BottomSide && after.X == before.X && after.Y == 600 - before.Y);
+    turning.FlipAround(100, 50);
+    var point = turning.ToBoard(100, 50);
+    turning.FlipAround(100, 50);
+    var still = turning.ToScreen(point.X, point.Y);
+    Check("flipping around the pointer keeps that point", Math.Abs(still.X - 100) < 1e-6 && Math.Abs(still.Y - 50) < 1e-6);
+}
+{
+    var tuning = new Tuning();
+    var count = tuning.Import(new Dictionary<string, string>
+    {
+        ["zoomFactor"] = "0.5", ["flipMode"] = "1", ["pinShapeSquare"] = "true", ["panModifier"] = "0", ["other"] = "1",
+    });
+    Check("behaviour settings are read from obv.conf", count == 4 && tuning.ZoomStep == 41 && tuning.FlipAroundPointer &&
+        tuning.SquarePins && tuning.PanModifier == 1);
+}
+Check("GVariant strings round trip", GVariant.FirstString("x.SelectionChanged (" + GVariant.Quote("a'b\\c") + ",)") == "a'b\\c" &&
+    GVariant.FirstString("(':1.5',)") == ":1.5" && GVariant.FirstString("()") is null);
+{
+    var name = SearchPipe.Name(null, "obv-test-" + Environment.ProcessId);
+    var received = new TaskCompletionSource<string>();
+    using var stop = new CancellationTokenSource();
+    var listening = SearchPipe.Listen(name, t => received.TrySetResult(t), stop.Token);
+    Check("a reverse search reaches the running program", SearchPipe.Send(name, "R12 Ω") &&
+        received.Task.Wait(5000) && received.Task.Result == "R12 Ω");
+    stop.Cancel();
+    Check("the listener stops", listening.Wait(5000));
+    Check("a board's PDF has its own pipe", SearchPipe.Name("a.pdf") != SearchPipe.Name("b.pdf") &&
+        SearchPipe.Name("a.pdf") == SearchPipe.Name(Path.GetFullPath("a.pdf")));
+}
+
+Check("a single long list takes all the room", SpaceShare.Split(800, [5000], 150).SequenceEqual([800.0]));
+Check("short lists leave their room to the long one",
+    SpaceShare.Split(800, [5000, 80, 80], 150).SequenceEqual([640.0, 80, 80]));
+Check("long lists keep a useful height without room", SpaceShare.Split(100, [5000, 5000], 150).SequenceEqual([150.0, 150]));
+
+// A made-up TVW board: one layer, one two-pin part and one bare test pad.
+{
+    var bytes = new MemoryStream();
+    var w = new BinaryWriter(bytes);
+    void U(params int[] values) { foreach (var v in values) w.Write(v); }
+    void B(params byte[] values) => w.Write(values);
+    void T(string text) { B((byte)text.Length); w.Write(Encoding.ASCII.GetBytes(text)); }
+    void Zero(int count) => w.Write(new byte[count]);
+
+    T("O95w-28ps49m 02v9o."); U(1); T(""); T(""); T(""); Zero(3); U(0, 0, 0, 1);
+    U(3, 2, 1); T("TOP"); T("TOP"); T(""); U(1, 0, 0);
+    U(11); U(1, 4000, 2000, 0, 0, 0); // one round shape
+    U(1, 0, 1);
+    U(3, 2);
+    foreach (var (net, x, exposed) in new[] { (0, 10000, false), (1, 20000, false), (1, 30000, true) })
+    {
+        U(net, 10, x, 5000); B(exposed ? (byte)1 : (byte)0, 1, 0, 0);
+        if (exposed) Zero(16);
+        B(0, 0);
+    }
+    U(0, 0, 0);          // lines, arcs, surfaces
+    U(0, 0, 7);          // texts
+    U(0, 0, 4, 0, 0, 0, 0, 0, 0); // test points
+    U(0, 0, 0, 0);
+    U(2, 2); T("GND"); T("VCC");
+    U(0, 0, 4); T(""); U(0, 0);
+    U(0, 7874); for (var i = 0; i < 8; i++) T("");
+    for (var side = 0; side < 2; side++) { U(3); T(""); U(0, 0); U(0, 0); }
+    Zero(48); U(10000); Zero(14);
+    U(1, 0);
+    T("R1"); U(9000, 4000, 21000, 6000, 15000, 5000, 0, 0, 3, 0, 0); B(0); T("10k"); T(""); T(""); T("0402");
+    U(2, 0, 0); U(0, 0, 1); T("1"); U(0); U(8, 0, 2); T("2");
+    U(0);
+
+    var tvw = BoardLoader.Read(bytes.ToArray());
+    Check("TVW part and pins", tvw.Parts[0] is { Name: "R1", Side: OpenBoardView.Core.Side.Top, ManufacturerCode: "10k 0402" } &&
+        tvw.Pins.Take(2).Select(p => (p.Position.X, p.Position.Y, p.Net, p.Radius))
+            .SequenceEqual([(100, 50, "GND", 10.0), (200, 50, "VCC", 10.0)]));
+    Check("TVW bare copper is a test pad", tvw.Nails is [{ Net: "VCC", Position.X: 300 }] && tvw.Pins.Count == 3);
+    var cut = false;
+    try { BoardLoader.Read(bytes.ToArray()[..200]); }
+    catch (InvalidDataException) { cut = true; }
+    Check("a cut off TVW file is refused", cut);
+}
+
+{
+    var kicad = BoardLoader.Load(Path.Combine(samples, "demo.kicad_pcb"));
+    Check("KiCad turns and places pads", kicad.Pins.Select(p => (p.Position.X, p.Position.Y, p.Net))
+        .SequenceEqual([(394, -157, "GND"), (394, -236, "VCC"), (787, -197, "GND")]));
+    Check("KiCad parts, sides and outline", kicad.Parts is [{ Name: "R1", ThroughHole: false }, { Name: "J1", ThroughHole: true }] &&
+        kicad.Parts[1].ManufacturerCode == "pins \"A\" Header" && new Board(kicad).Bounds is { Width: 1000, Height: 500 });
+
+    var eagle = BoardLoader.Load(Path.Combine(samples, "demo-eagle.brd"));
+    Check("Eagle turns and mirrors pads", eagle.Pins.Select(p => (p.Position.X, p.Position.Y, p.Net))
+        .SequenceEqual([(394, 236, "GND"), (394, 157, "UNCONNECTED"), (748, 197, "GND"), (827, 197, "UNCONNECTED")]));
+    Check("Eagle sides and curved outline", eagle.Parts[1].Side == OpenBoardView.Core.Side.Bottom &&
+        eagle.Pins[2].Side == OpenBoardView.Core.Side.Bottom && new Board(eagle).Bounds is { Width: >= 1248 and <= 1250, Height: 500 });
+}
+
+{
+    var bv = BoardLoader.Load(Path.Combine(samples, "demo.bv"));
+    Check("BV parts, pins and test pads", bv.Parts.Count == 5 && bv.Pins.Count == 14 && bv.Nails.Count == 2 && bv.Outline.Count == 5);
+    Check("BV fields, inches to mil and Unicode names",
+        bv.Pins[0] is { Position: { X: 10, Y: 500 }, Net: "Ω_NET", Name: "A1", Number: "1", Side: OpenBoardView.Core.Side.Top } &&
+        bv.Pins[4].Side == OpenBoardView.Core.Side.Both && bv.Parts[1].Side == OpenBoardView.Core.Side.Bottom);
+}
+
+return failed == 0 ? 0 : 1;

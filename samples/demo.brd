@@ -1,0 +1,23 @@
+str_length:
+100 100
+var_data:
+5 3 5 2
+Format:
+0 0
+1000 0
+1000 800
+0 800
+0 0
+Parts:
+U1 5 2
+  C1 10 4
+J1 1 5
+Pins:
+100 100 -99 1 GND
+200 100 -99 1 PP3V3
+300 300 7 2
+400 300 8 2 NET_A
+500 500 -99 3 UNCONNECTED
+Nails:
+7 320 320 1 LENOVO_NET
+9 600 600 2 MüNET
