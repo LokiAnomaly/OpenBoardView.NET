@@ -327,4 +327,11 @@ Check("long lists keep a useful height without room", SpaceShare.Split(100, [500
         bv.Pins[4].Side == OpenBoardView.Core.Side.Both && bv.Parts[1].Side == OpenBoardView.Core.Side.Bottom);
 }
 
+{
+    var release = UpdateCheck.Parse($$"""{"tag_name":"v1.2","html_url":"{{UpdateCheck.ReleasesPage}}/tag/v1.2"}""");
+    Check("release tag and page are read", release.Version == new Version(1, 2, 0) && release.Url.EndsWith("/tag/v1.2"));
+    Check("a foreign release page is not opened",
+        UpdateCheck.Parse("""{"tag_name":"1.0.0","html_url":"https://example.com/"}""").Url == UpdateCheck.ReleasesPage);
+}
+
 return failed == 0 ? 0 : 1;

@@ -30,6 +30,11 @@ Works so far:
 - Pan, zoom, rotate and flip, recent files, drag and drop.
 - The Mica backdrop on Windows 11 while the window has the focus.
 
+## Updates
+
+About ▸ Check for updates asks GitHub for the newest release and links to its download page. Nothing is contacted
+until you press the button, and nothing is installed automatically.
+
 ## Searching the board from the PDF
 
 `OpenBoardView --reversesearch "<name>"` hands a name to the running program, and

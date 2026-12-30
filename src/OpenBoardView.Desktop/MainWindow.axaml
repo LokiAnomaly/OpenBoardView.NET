@@ -325,6 +325,16 @@
             </StackPanel>
           </Border>
           <Border Classes="card">
+            <StackPanel Spacing="8">
+              <TextBlock Text="Updates" FontWeight="SemiBold"/>
+              <TextBlock Name="UpdateStatus" Classes="note" TextWrapping="Wrap" Text="Contacts GitHub only when you ask."/>
+              <StackPanel Orientation="Horizontal" Spacing="12">
+                <Button Name="UpdateButton" Content="Check for updates" Click="OnCheckForUpdates"/>
+                <Button Name="DownloadButton" Content="Open download page" Click="OnOpenRelease" Classes="accent" IsVisible="False"/>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+          <Border Classes="card">
             <StackPanel Spacing="2">
               <TextBlock Text="Made by Loki Δ∇∆ (LokiAnomaly)" FontWeight="SemiBold" TextWrapping="Wrap"/>
               <TextBlock Classes="note" Text="Copyright © 2026 LokiAnomaly. Open source under GPL-3.0, without any warranty."/>
@@ -352,6 +362,19 @@
             </StackPanel>
           </Border>
           <Expander Header="Read the licences" HorizontalAlignment="Stretch">
+            <!-- Long text is hard to read over Mica, so this box is nearly solid. F2 is the opacity. -->
+            <Expander.Resources>
+              <ResourceDictionary>
+                <ResourceDictionary.ThemeDictionaries>
+                  <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="ExpanderContentBackground" Color="#F2FAFAFA"/>
+                  </ResourceDictionary>
+                  <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="ExpanderContentBackground" Color="#F21C1C1C"/>
+                  </ResourceDictionary>
+                </ResourceDictionary.ThemeDictionaries>
+              </ResourceDictionary>
+            </Expander.Resources>
             <ScrollViewer MaxHeight="360">
               <SelectableTextBlock Name="LicenseText" TextWrapping="Wrap" FontSize="12"/>
             </ScrollViewer>
