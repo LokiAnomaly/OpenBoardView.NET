@@ -69,7 +69,6 @@ public static class GenCadReader
         Dictionary<(string, string), string> signals, Func<Line, int, BoardPoint> point, Func<double, double> unit)
     {
         var seen = new HashSet<(Side, BoardPoint, string)>();
-        var unconnected = 0;
         var start = lines.FindIndex(l => l.Keyword == "COMPONENT");
         while (start >= 0)
         {
@@ -125,7 +124,7 @@ public static class GenCadReader
                             Side = pinSide,
                             Number = p.Name,
                             Radius = 0.5,
-                            Net = signals.TryGetValue((name, p.Name), out var net) ? net : $"NC@{unconnected++}",
+                            Net = signals.TryGetValue((name, p.Name), out var net) ? net : "UNCONNECTED",
                         });
                     }
                     if (part.ThroughHole) part.Side = Side.Both;

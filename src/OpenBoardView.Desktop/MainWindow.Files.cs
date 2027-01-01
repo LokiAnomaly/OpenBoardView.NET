@@ -25,6 +25,9 @@ public partial class MainWindow
         LoadPictures();
         BuildFilesPage();
         ListenForPdf();
+        if (_config is { RefusedPaths.Count: > 0 })
+            Info.Text = "Not opened, because the board's .conf points to another computer: " +
+                        string.Join(", ", _config.RefusedPaths);
     }
 
     private void LoadPictures()

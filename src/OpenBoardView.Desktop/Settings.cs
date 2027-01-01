@@ -58,15 +58,39 @@ public sealed class Settings
 
     private static string FilePath => Path.Combine(Folder, "settings.json");
 
-    public static Settings Load()
+    public static Settings Load() =>
+        SafeFile.Read(FilePath, Intact) is { } json ? JsonSerializer.Deserialize<Settings>(json)! : new Settings();
+
+    private static bool Intact(string json)
     {
-        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new Settings(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return new Settings(); }
+        try { return JsonSerializer.Deserialize<Settings>(json) is not null; }
+        catch (JsonException) { return false; }
+    }
+
+    /// <summary>Adds to the recent files and saves.</summary>
+    public void Remember(string path)
+    {
+        TakeRecent();
+        AddRecent(path);
+        Write();
     }
 
     public void Save()
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-        File.WriteAllText(FilePath, JsonSerializer.Serialize(this));
+        TakeRecent();
+        Write();
+    }
+
+    /// <summary>Another window may have opened boards since this one read the list.</summary>
+    private void TakeRecent()
+    {
+        if (SafeFile.Read(FilePath, Intact) is { } json)
+            RecentFiles = JsonSerializer.Deserialize<Settings>(json)!.RecentFiles;
+    }
+
+    private void Write()
+    {
+        Directory.CreateDirectory(Folder);
+        SafeFile.Write(FilePath, JsonSerializer.Serialize(this), Intact);
     }
 }

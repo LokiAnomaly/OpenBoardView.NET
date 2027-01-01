@@ -294,8 +294,7 @@ public partial class MainWindow : Window
 
     private void Remember(string path)
     {
-        _settings.AddRecent(Path.GetFullPath(path));
-        try { _settings.Save(); }
+        try { _settings.Remember(Path.GetFullPath(path)); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             Info.Text = $"Could not save the recent files: {e.Message}";

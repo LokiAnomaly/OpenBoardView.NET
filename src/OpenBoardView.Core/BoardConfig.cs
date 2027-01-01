@@ -5,8 +5,17 @@ namespace OpenBoardView.Core;
 /// <summary>A picture of one side of the board, placed in board coordinates.</summary>
 public sealed class BackgroundImage
 {
+    private string _file = "";
+
     /// <summary>Full path, or empty for none.</summary>
-    public string File { get; set; } = "";
+    public string File
+    {
+        get => _file;
+        set => (_file, Refused) = (value, null);
+    }
+
+    /// <summary>A path from the .conf that was not opened, kept so that saving does not lose it.</summary>
+    internal string? Refused { get; set; }
     public int OffsetX { get; set; }
     public int OffsetY { get; set; }
     public double ScalingX { get; set; } = 1;
@@ -30,8 +39,19 @@ public sealed class BoardConfig
     public BackgroundImage Top { get; } = new();
     public BackgroundImage Bottom { get; } = new();
 
+    private string _pdfPath = "";
+    private string? _refusedPdf;
+
     /// <summary>The PDF named in the file, or else one named like the board. It need not exist.</summary>
-    public string PdfPath { get; set; }
+    public string PdfPath
+    {
+        get => _pdfPath;
+        set => (_pdfPath, _refusedPdf) = (value, null);
+    }
+
+    /// <summary>Paths in the file that were left alone because they lead to another computer.</summary>
+    public IReadOnlyList<string> RefusedPaths =>
+        new[] { Top.Refused, Bottom.Refused, _refusedPdf }.OfType<string>().ToList();
 
     private BoardConfig(string boardPath)
     {
@@ -47,8 +67,31 @@ public sealed class BoardConfig
         var values = ObvConfig.Read(config._path);
         config.ReadImage(values, "Top", config.Top);
         config.ReadImage(values, "Bottom", config.Bottom);
-        if (values.GetValueOrDefault("PDFFilePath") is { Length: > 0 } pdf) config.PdfPath = config.Full(pdf);
+        if (values.GetValueOrDefault("PDFFilePath") is { Length: > 0 } pdf)
+        {
+            if (IsForeignNetworkPath(pdf, config._folder)) config._refusedPdf = pdf;
+            else config.PdfPath = config.Full(pdf);
+        }
         return config;
+    }
+
+    /// <summary>
+    /// Whether a path from a .conf leads to a network share other than the one the board is on. Merely
+    /// opening such a path makes Windows sign in to that server, and a .conf can come with a downloaded board.
+    /// </summary>
+    public static bool IsForeignNetworkPath(string path, string boardFolder)
+    {
+        var target = path.Replace('\\', '/');
+        if (target.StartsWith("/??/", StringComparison.Ordinal)) return true;
+        if (!target.StartsWith("//", StringComparison.Ordinal)) return false;
+        var wanted = target.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var own = boardFolder.Replace('\\', '/');
+        var shared = own.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        // Device paths such as //?/UNC/server/share can name any server.
+        if (wanted.Length < 2 || wanted[0] is "?" or "." || wanted.Contains("..")) return true;
+        return !own.StartsWith("//", StringComparison.Ordinal) || shared.Length < 2 ||
+               !wanted[0].Equals(shared[0], StringComparison.OrdinalIgnoreCase) ||
+               !wanted[1].Equals(shared[1], StringComparison.OrdinalIgnoreCase);
     }
 
     private string Full(string path) => Path.GetFullPath(path.Replace('\\', Path.DirectorySeparatorChar), _folder);
@@ -59,7 +102,11 @@ public sealed class BoardConfig
         double Number(string name, double otherwise) =>
             double.TryParse(Value(name), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n)
                 ? n : otherwise;
-        if (Value("File") is { Length: > 0 } file) image.File = Full(file);
+        if (Value("File") is { Length: > 0 } file)
+        {
+            if (IsForeignNetworkPath(file, _folder)) image.Refused = file;
+            else image.File = Full(file);
+        }
         image.OffsetX = (int)Number("OffsetX", 0);
         image.OffsetY = (int)Number("OffsetY", 0);
         image.ScalingX = Number("ScalingX", 1);
@@ -77,7 +124,7 @@ public sealed class BoardConfig
         foreach (var (side, image) in new[] { ("Top", Top), ("Bottom", Bottom) })
         {
             string Number(double n) => n.ToString(CultureInfo.InvariantCulture);
-            values[$"{side}ImageFile"] = Relative(image.File);
+            values[$"{side}ImageFile"] = image.Refused ?? Relative(image.File);
             values[$"{side}ImageOffsetX"] = Number(image.OffsetX);
             values[$"{side}ImageOffsetY"] = Number(image.OffsetY);
             values[$"{side}ImageScalingX"] = Number(image.ScalingX);
@@ -86,7 +133,7 @@ public sealed class BoardConfig
             values[$"{side}ImageMirrorY"] = image.MirrorY ? "true" : "false";
             values[$"{side}ImageTransparency"] = Number(image.Transparency);
         }
-        values["PDFFilePath"] = Relative(PdfPath);
+        values["PDFFilePath"] = _refusedPdf ?? Relative(PdfPath);
         ObvConfig.Write(_path, values);
     }
 }

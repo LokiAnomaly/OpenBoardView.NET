@@ -90,7 +90,7 @@ public static class AdReader
         }
 
         // Altium has no net for unconnected pads, so one is added.
-        nets[netCount + 1] = "NC";
+        nets[netCount + 1] = "UNCONNECTED";
 
         var byPart = pads.ToLookup(p => p.Part);
         var pins = new List<Pin>();

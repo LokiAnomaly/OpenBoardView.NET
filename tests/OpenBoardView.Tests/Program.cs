@@ -141,7 +141,8 @@ var rejected = false;
 try { BoardLoader.Read("hello"u8.ToArray()); } catch (InvalidDataException) { rejected = true; }
 var altium = BoardLoader.Load(Path.Combine(samples, "demo-altium.pcbdoc"));
 Check("Altium text loads", altium.Parts.Count == 2 && altium.Pins.Count == 4 && altium.Segments.Count > 3);
-Check("Altium pad without a net is NC", altium.Pins.Any(p => p.Net == "NC"));
+Check("Altium pad without a net is unconnected",
+    altium.Pins.Any(p => p.Net == "UNCONNECTED") && !new Board(altium).Nets.Contains("UNCONNECTED"));
 var xzzKey = XzzReader.ParseKey(File.ReadAllText(Path.Combine(samples, "demo.pcb.key")));
 foreach (var name in new[] { "demo.pcb", "demo-masked.pcb" })
 {
@@ -188,6 +189,52 @@ finally
 }
 var picture = new BackgroundImage { OffsetX = 10, OffsetY = 20, ScalingX = 2 };
 Check("picture is placed upright", picture.ToBoard(0, 0, 100, 50) == (10, 70) && picture.ToBoard(100, 50, 100, 50) == (210, 20));
+
+{
+    var gencad = Path.GetTempFileName();
+    File.WriteAllText(gencad, "GENCAD 1.4\n$HEADER\n$ENDHEADER\n$SHAPES\nSHAPE s\nPIN 1 p 0 0\nPIN 2 p 10 0\n$ENDSHAPES\n" +
+        "$COMPONENTS\nCOMPONENT R1\nPLACE 0 0\nSHAPE s\n$ENDCOMPONENTS\n$SIGNALS\nSIGNAL GND\nNODE R1 1\n$ENDSIGNALS\n");
+    var loose = BoardLoader.Load(gencad);
+    Check("GenCAD pin without a signal is not a net",
+        loose.Pins.Any(p => p.Net == "UNCONNECTED") && new Board(loose).NetList().Select(n => n.Key).SequenceEqual(["GND"]));
+    File.Delete(gencad);
+}
+
+Check("network paths in a .conf are refused",
+    BoardConfig.IsForeignNetworkPath(@"\\evil\share\a.png", @"C:\boards") &&
+    BoardConfig.IsForeignNetworkPath("//evil/share/a.png", @"\\nas\boards") &&
+    BoardConfig.IsForeignNetworkPath(@"\\nas\other\a.png", @"\\nas\boards") &&
+    BoardConfig.IsForeignNetworkPath(@"\\?\UNC\evil\share\a.png", @"C:\boards") &&
+    BoardConfig.IsForeignNetworkPath(@"\??\UNC\evil\share\a.png", @"C:\boards"));
+Check("local paths and the board's own share are allowed",
+    !BoardConfig.IsForeignNetworkPath(@"images\a.png", @"C:\boards") &&
+    !BoardConfig.IsForeignNetworkPath(@"D:\a.png", @"C:\boards") &&
+    !BoardConfig.IsForeignNetworkPath(@"\\NAS\Boards\pics\a.png", @"\\nas\boards\x"));
+{
+    var dir = Directory.CreateTempSubdirectory().FullName;
+    var conf = Path.Combine(dir, "b.conf");
+    File.WriteAllLines(conf, [@"TopImageFile = \\evil\s\a.png", @"PDFFilePath = \\evil\s\a.pdf"]);
+    var config = BoardConfig.Load(Path.Combine(dir, "b.brd"));
+    Check("refused paths are not used", config.Top.File == "" && config.RefusedPaths.Count == 2 &&
+        config.PdfPath == Path.Combine(dir, "b.pdf"));
+    config.Save();
+    Check("refused paths survive saving", BoardConfig.Load(Path.Combine(dir, "b.brd")).RefusedPaths.Count == 2);
+    config.Top.File = "";
+    config.PdfPath = Path.Combine(dir, "c.pdf");
+    config.Save();
+    Check("a new choice replaces a refused path", BoardConfig.Load(Path.Combine(dir, "b.brd")).RefusedPaths.Count == 0);
+
+    var settingsFile = Path.Combine(dir, "settings.json");
+    bool Usable(string text) => text.StartsWith('{') && text.EndsWith('}');
+    SafeFile.Write(settingsFile, "{1}", Usable);
+    SafeFile.Write(settingsFile, "{2}", Usable);
+    File.WriteAllText(settingsFile, "{bro");
+    Check("a damaged file is read from its backup", SafeFile.Read(settingsFile, Usable) == "{1}");
+    SafeFile.Write(settingsFile, "{3}", Usable);
+    Check("a damaged file does not replace the backup", File.ReadAllText(SafeFile.Backup(settingsFile)) == "{1}" &&
+        SafeFile.Read(settingsFile, Usable) == "{3}" && Directory.GetFiles(dir, "*.tmp").Length == 0);
+    Directory.Delete(dir, true);
+}
 
 static bool Rejects(Action load, string message)
 {
