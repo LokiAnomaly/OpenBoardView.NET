@@ -163,6 +163,10 @@ public partial class MainWindow
         _frames = 0;
         _countingSince = null;
         _frameRate = "";
+        // Avalonia's own graphs, which show how long drawing takes.
+        RendererDiagnostics.DebugOverlays = count
+            ? Avalonia.Rendering.RendererDebugOverlays.RenderTimeGraph | Avalonia.Rendering.RendererDebugOverlays.LayoutTimeGraph
+            : Avalonia.Rendering.RendererDebugOverlays.None;
         if (count) NextFrame(_frameLoop);
     }
 

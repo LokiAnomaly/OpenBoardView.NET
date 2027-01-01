@@ -17,7 +17,7 @@ public sealed record Component(Part Part, IReadOnlyList<Pin> Pins, Bounds Bounds
 }
 
 /// <summary>A loaded file, arranged for drawing and searching.</summary>
-public sealed class Board
+public sealed partial class Board
 {
     private const int Margin = 200;
 

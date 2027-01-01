@@ -199,7 +199,9 @@ public sealed partial class BoardView : Control
             _found.Clear();
             _labels.Clear();
             _copper.Clear();
-            _toggled.Clear();
+            _chosen.Clear();
+            _viaBatches = null;
+            _viaNets = null;
             _copperNet = null;
             (_board, _net, _pin, _hoverPin, _hoverPart, _hoverNote, _notes, _needsFit, HasDrawn) =
                 (value, null, null, null, null, null, [], true, false);
@@ -630,23 +632,14 @@ public sealed partial class BoardView : Control
     private Pin? PinAt(Point at)
     {
         var (x, y) = _view.ToBoard(at.X, at.Y);
-        var reach = 6 / _view.Scale;
-        return _board?.Pins
-            .Where(p => _view.Shows(p.Side))
-            .Select(p => (Pin: p, Distance: Math.Sqrt(Math.Pow(p.Position.X - x, 2) + Math.Pow(p.Position.Y - y, 2))))
-            .Where(p => p.Distance <= Math.Max(p.Pin.Radius, reach))
-            .OrderBy(p => p.Distance)
-            .Select(p => p.Pin)
-            .FirstOrDefault();
+        return _board?.PinAt(x, y, 6 / _view.Scale, p => _view.Shows(p.Side));
     }
 
-    private Component? PartAt(Point at) => _board?.Components
-        .Where(c => !c.IsTestPads && _view.Shows(c.Part.Side))
-        .Select(c => (Part: c, Box: ScreenBox(c)))
-        .Where(c => c.Box.Contains(at))
-        .OrderBy(c => c.Box.Width * c.Box.Height)
-        .Select(c => c.Part)
-        .FirstOrDefault();
+    private Component? PartAt(Point at)
+    {
+        var (x, y) = _view.ToBoard(at.X, at.Y);
+        return _board?.PartAt(x, y, c => _view.Shows(c.Part.Side));
+    }
 
     private void RequestNote(Point at)
     {

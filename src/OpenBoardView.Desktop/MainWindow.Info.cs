@@ -63,6 +63,8 @@ public partial class MainWindow
     }
 
     private bool _copperOpen = true;
+    /// <summary>The side the layer boxes were filled in for.</summary>
+    private bool _copperSide;
 
     /// <summary>Switches for traces, vias and each copper layer.</summary>
     private Expander CopperControls(Board board)
@@ -84,6 +86,27 @@ public partial class MainWindow
             Add("Traces", View.ShowTraces, on => { View.ShowTraces = _settings.ShowTraces = on; Save(); });
         if (board.Vias.Count > 0)
             Add($"Vias ({board.Vias.Count})", View.ShowVias, on => { View.ShowVias = _settings.ShowVias = on; Save(); });
+        if (board.Layers.Count > 0)
+        {
+            var presets = new WrapPanel();
+            void Preset(string text, string tip, bool? on)
+            {
+                var button = new Button { Content = text, Margin = new Avalonia.Thickness(0, 4, 4, 4) };
+                ToolTip.SetTip(button, tip);
+                button.Click += (_, _) =>
+                {
+                    View.SetAllLayers(on);
+                    // Posted, because this rebuilds the panel the button is in.
+                    Avalonia.Threading.Dispatcher.UIThread.Post(ShowInfo);
+                };
+                presets.Children.Add(button);
+            }
+            Preset("All layers", "Show every layer", true);
+            Preset("None", "Hide every layer", false);
+            Preset("This side", "The outer layer of the side being viewed", null);
+            stack.Children.Add(presets);
+        }
+        _copperSide = View.BottomSide;
         for (var i = 0; i < board.Layers.Count; i++)
         {
             var layer = i;

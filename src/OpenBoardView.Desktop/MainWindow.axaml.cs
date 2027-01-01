@@ -335,6 +335,13 @@ public partial class MainWindow : Window
 
     private void ShowSideButtons()
     {
+        // The layer boxes follow the side, unless set by hand.
+        if (View.Board is { Layers.Count: > 0 } && _copperSide != View.BottomSide)
+        {
+            _copperSide = View.BottomSide;
+            Avalonia.Threading.Dispatcher.UIThread.Post(ShowInfo);
+        }
+
         TopSideButton.IsChecked = !View.BottomSide;
         BottomSideButton.IsChecked = View.BottomSide;
     }

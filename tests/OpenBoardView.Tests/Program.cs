@@ -340,6 +340,37 @@ Check("local paths and the board's own share are allowed",
         routed.Segments.Count == BoardLoader.Load(Path.Combine(samples, "demo-altium.pcbdoc")).Segments.Count);
 }
 
+{
+    // The sorted squares must give the same answers as looking at everything.
+    var random = new Random(1);
+    var many = new BoardFile();
+    for (var i = 0; i < 300; i++)
+    {
+        int x = random.Next(-2000, 2000), y = random.Next(-2000, 2000);
+        many.Parts.Add(new Part { Name = $"R{i}" });
+        many.Pins.Add(new Pin { Part = i + 1, Position = new(x, y) });
+        many.Pins.Add(new Pin { Part = i + 1, Position = new(x + random.Next(10, 300), y + random.Next(10, 300)) });
+    }
+    var picking = new Board(many);
+    var same = true;
+    var hits = 0;
+    for (var n = 0; n < 3000; n++)
+    {
+        double x = random.Next(-2100, 2100), y = random.Next(-2100, 2100), reach = n % 100 == 0 ? 5000 : 30;
+        var pin = picking.Pins.Select(p => (Pin: p, D: Math.Sqrt(Math.Pow(p.Position.X - x, 2) + Math.Pow(p.Position.Y - y, 2))))
+            .Where(p => p.D <= Math.Max(p.Pin.Radius, reach)).OrderBy(p => p.D).Select(p => p.Pin).FirstOrDefault();
+        var part = picking.Components
+            .Select(c => (Part: c, W: c.Shape.Outline.Max(p => p.X) - c.Shape.Outline.Min(p => p.X),
+                H: c.Shape.Outline.Max(p => p.Y) - c.Shape.Outline.Min(p => p.Y)))
+            .Where(c => x >= c.Part.Shape.Outline.Min(p => p.X) && x <= c.Part.Shape.Outline.Max(p => p.X) &&
+                        y >= c.Part.Shape.Outline.Min(p => p.Y) && y <= c.Part.Shape.Outline.Max(p => p.Y))
+            .OrderBy(c => c.W * c.H).Select(c => c.Part).FirstOrDefault();
+        same &= picking.PinAt(x, y, reach, _ => true) == pin && picking.PartAt(x, y, _ => true) == part;
+        if (part is not null) hits++;
+    }
+    Check("pins and parts are found under the pointer as before", same && hits > 100);
+}
+
 static bool Rejects(Action load, string message)
 {
     try { load(); return false; }
