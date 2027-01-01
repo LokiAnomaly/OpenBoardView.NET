@@ -183,7 +183,11 @@ public sealed class BoardView : Control
 
     public IReadOnlyList<Component> SelectedParts => _parts;
     public Pin? SelectedPin => _pin;
-    public string? SelectedName => _parts.Count > 0 ? _parts[^1].Name : _net ?? (_found.Count == 1 ? _found.First() : null);
+    public string? SelectedNet => _net;
+    /// <summary>What to look up in the PDF: the part picked last, or the net. A test pad stands for its net.</summary>
+    public string? SelectedName => _parts.Count > 0 && !(_pin is not null && _board!.ComponentOf(_pin).IsTestPads)
+        ? _parts[^1].Name
+        : _net ?? (_found.Count == 1 ? _found.First() : null);
 
     public Board? Board
     {
@@ -804,12 +808,14 @@ public sealed class BoardView : Control
         {
             var owner = _board.ComponentOf(pin);
             if (!add) _parts.Clear();
+            _net = Board.IsConnected(pin.Net) ? pin.Net : null;
+            if (_net is not null) AddPartsOnNet(_net);
+            // The clicked pin's part goes last, as the one picked.
             if (!owner.IsTestPads)
             {
                 _parts.Remove(owner);
                 _parts.Add(owner);
             }
-            _net = Board.IsConnected(pin.Net) ? pin.Net : null;
             Report(PinStatus(owner, pin));
             return;
         }

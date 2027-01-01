@@ -44,8 +44,11 @@ public partial class MainWindow
         if (board is null || !InfoPanel.IsVisible) return;
 
         var parts = View.SelectedParts;
+        // A test pad belongs to no part, so the net is shown on its own.
+        if (View.SelectedNet is { } net) InfoContent.Children.Add(NetInfo(board, net));
         if (parts.Count == 0)
         {
+            if (View.SelectedNet is not null) return;
             InfoContent.Children.Add(new TextBlock { Text = "Nothing selected.", Opacity = 0.6 });
             return;
         }
@@ -55,6 +58,44 @@ public partial class MainWindow
             InfoContent.Children.Add(PartInfo(part));
         if (parts.Count > PartsShown)
             InfoContent.Children.Add(new TextBlock { Text = $"and {parts.Count - PartsShown} more", Opacity = 0.6 });
+    }
+
+    private sealed record NetEntry(Pin Pin, string Label)
+    {
+        public override string ToString() => Label;
+    }
+
+    private StackPanel NetInfo(Board board, string net)
+    {
+        var pins = board.NetPins(net).Select(p => new NetEntry(p.Pin, p.Label)).ToList();
+        var list = new ListBox
+        {
+            ItemsSource = pins,
+            SelectedItem = pins.FirstOrDefault(e => e.Pin == View.SelectedPin),
+            MaxHeight = FontSize * 14, // until the panel has been measured
+            FontSize = 12,
+            Background = Brushes.Transparent,
+        };
+        list.Classes.Add("pins");
+        list.SelectionChanged += (_, _) =>
+        {
+            // Posted, because showing the pin rebuilds this very list.
+            if (list.SelectedItem is NetEntry entry && entry.Pin != View.SelectedPin)
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => View.ShowPin(entry.Pin));
+        };
+
+        var stack = new StackPanel { Spacing = 4 };
+        stack.Children.Add(new TextBlock
+        {
+            Text = $"Net {net}    {Pins(pins.Count)}",
+            FontWeight = FontWeight.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+        });
+        var frame = new Border { Child = list };
+        frame.Classes.Add("pins");
+        stack.Children.Add(frame);
+        _pinLists.Add((list, pins.Count));
+        return stack;
     }
 
     private StackPanel PartInfo(Component part)

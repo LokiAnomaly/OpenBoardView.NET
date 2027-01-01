@@ -129,6 +129,17 @@ public sealed class Board
         .OrderBy(n => n.Key, NaturalOrder.Instance)
         .ToList();
 
+    /// <summary>Everything on a net with a name to list it by: part pins in natural order, then test pads.</summary>
+    public IReadOnlyList<(Pin Pin, string Label)> NetPins(string net) => Nets[net]
+        .Select(pin => (Pin: pin, Part: ComponentOf(pin)))
+        .OrderBy(p => p.Part.IsTestPads)
+        .ThenBy(p => p.Part.Name, NaturalOrder.Instance)
+        .ThenBy(p => p.Pin.Name ?? p.Pin.Number ?? "", NaturalOrder.Instance)
+        .Select(p => (p.Pin, p.Part.IsTestPads
+            ? p.Pin.Side == Side.Both ? "Test pad" : $"Test pad ({p.Pin.Side.ToString().ToLowerInvariant()})"
+            : $"{p.Part.Name}.{p.Pin.Name ?? p.Pin.Number}"))
+        .ToList();
+
     public Component? FindComponent(string name) =>
         Components.FirstOrDefault(c => !c.IsTestPads && c.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
 }

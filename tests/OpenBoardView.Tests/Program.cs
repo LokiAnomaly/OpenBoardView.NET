@@ -263,6 +263,17 @@ Check("local paths and the board's own share are allowed",
     Check("the recovered listener stops", listening.Wait(5000));
 }
 
+{
+    var sensed = new BoardFile();
+    sensed.Parts.Add(new Part { Name = "R10" });
+    sensed.Parts.Add(new Part { Name = "R2" });
+    sensed.Parts.Add(new Part { Name = BoardFile.TestPadPart, Side = OpenBoardView.Core.Side.Top });
+    foreach (var part in new[] { 3, 1, 2 })
+        sensed.Pins.Add(new Pin { Part = part, Net = "SENSE", Number = part == 3 ? null : "1", Side = OpenBoardView.Core.Side.Top });
+    Check("a net lists part pins in order, then test pads",
+        new Board(sensed).NetPins("sense").Select(p => p.Label).SequenceEqual(["R2.1", "R10.1", "Test pad (top)"]));
+}
+
 static bool Rejects(Action load, string message)
 {
     try { load(); return false; }
