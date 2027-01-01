@@ -199,6 +199,8 @@ public sealed partial class BoardView : Control
             _found.Clear();
             _labels.Clear();
             _copper.Clear();
+            _cache?.Dispose();
+            _cache = null;
             _chosen.Clear();
             _viaBatches = null;
             _viaNets = null;
@@ -437,6 +439,11 @@ public sealed partial class BoardView : Control
 
     private void DrawPins(DrawingContext context, Rect visible, HashSet<Component> highlighted)
     {
+        // Pins too small to show their shape are gathered by style and drawn in one go each.
+        var tiny = new Dictionary<(IBrush? Fill, IPen? Ring), List<Rect>>();
+        // The selection and its net go on top of those.
+        var lit = new List<Action>();
+
         foreach (var pin in _board!.Pins)
         {
             if (!_view.Shows(pin.Side)) continue;
@@ -466,12 +473,42 @@ public sealed partial class BoardView : Control
             else if (sameNet) (fill, ring, text, labelled) = (SameNet, null, SameNetText, true);
             else if (pin.Name == "A1" || pin.Number == "1" && part.Pins.Count >= _tuning.Pin1Threshold) (fill, ring) = (PinOne, null);
 
-            if (_tuning.SquarePins || _tuning.SlowCpu)
-                context.DrawRectangle(fill, ring, new Rect(at.X - radius, at.Y - radius, radius * 2, radius * 2));
-            else context.DrawEllipse(fill, ring, at, radius, radius);
-            if (!part.IsTestPads && part.Pins.Count > 1 && radius >= 9 && (_showPinNames || labelled))
-                DrawPinName(context, pin, at, radius, text);
+            var square = new Rect(at.X - radius, at.Y - radius, radius * 2, radius * 2);
+            if (!selected && !sameNet && radius < 2.5)
+            {
+                if (!tiny.TryGetValue((fill, ring), out var squares)) tiny[(fill, ring)] = squares = [];
+                squares.Add(square);
+                continue;
+            }
+            void Draw()
+            {
+                if (_tuning.SquarePins || _tuning.SlowCpu) context.DrawRectangle(fill, ring, square);
+                else context.DrawEllipse(fill, ring, at, radius, radius);
+                if (!part.IsTestPads && part.Pins.Count > 1 && radius >= 9 && (_showPinNames || labelled))
+                    DrawPinName(context, pin, at, radius, text);
+            }
+            if (selected || sameNet) lit.Add(Draw);
+            else Draw();
         }
+
+        foreach (var ((fill, ring), squares) in tiny)
+        {
+            var geometry = new StreamGeometry();
+            using (var path = geometry.Open())
+            {
+                path.SetFillRule(FillRule.NonZero); // overlapping squares stay filled
+                foreach (var square in squares)
+                {
+                    path.BeginFigure(square.TopLeft, true);
+                    path.LineTo(square.TopRight);
+                    path.LineTo(square.BottomRight);
+                    path.LineTo(square.BottomLeft);
+                    path.EndFigure(true);
+                }
+            }
+            context.DrawGeometry(fill, ring, geometry);
+        }
+        foreach (var draw in lit) draw();
     }
 
     /// <summary>The pin's name above the middle and its net below, fitted to the pin.</summary>

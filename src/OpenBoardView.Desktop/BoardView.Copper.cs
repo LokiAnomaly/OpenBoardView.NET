@@ -1,5 +1,8 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
 using OpenBoardView.Core;
 
 namespace OpenBoardView.Desktop;
@@ -22,8 +25,15 @@ public sealed partial class BoardView
 
     private sealed record Batch(Rect Area, double Width, StreamGeometry Lines);
 
-    /// <summary>Built once per layer, in board coordinates.</summary>
-    private readonly Dictionary<int, List<Batch>> _copper = [];
+    /// <summary>Built once per layer and level of detail, in board coordinates.</summary>
+    private readonly Dictionary<(int Layer, int Cell), List<Batch>> _copper = [];
+
+    /// <summary>The copper as last drawn sharp, stretched to follow the view while it moves.</summary>
+    private RenderTargetBitmap? _cache;
+    private (Board?, string, bool, Size, double) _cacheKey;
+    private Matrix _cacheMatrix, _lastMatrix;
+    private DispatcherTimer? _settle;
+    private bool _settled;
     /// <summary>Layers switched by hand. The others follow the side being viewed: its outer layer only.</summary>
     private readonly Dictionary<int, bool> _chosen = [];
     private List<(Rect Area, double Radius, StreamGeometry Rings)>? _viaBatches;
@@ -68,86 +78,161 @@ public sealed partial class BoardView
     private int Depth(int layer) =>
         _board!.Layers[layer].Side == Side.Both ? 1 : _view.Shows(_board.Layers[layer].Side) ? 2 : 0;
 
-    private List<Batch> Batches(int layer)
+    private List<Batch> Batches(int layer, int cell)
     {
-        if (_copper.TryGetValue(layer, out var batches)) return batches;
+        if (_copper.TryGetValue((layer, cell), out var batches)) return batches;
         batches = _board!.Traces
             .Where(t => t.Layer == layer)
-            .GroupBy(t => (X: t.From.X / Tile, Y: t.From.Y / Tile, t.Width))
+            // Widths thinner than a cell are all drawn as hairlines, so they go together.
+            .GroupBy(t => (X: t.From.X / Tile, Y: t.From.Y / Tile, Width: t.Width < cell ? 0 : t.Width))
             .Select(group =>
             {
+                var kept = TraceDetail.Simplify(group, cell).ToList();
                 var lines = new StreamGeometry();
                 using (var path = lines.Open())
-                    foreach (var t in group)
+                    foreach (var (from, to) in kept)
                     {
-                        path.BeginFigure(new Point(t.From.X, t.From.Y), false);
-                        path.LineTo(new Point(t.To.X, t.To.Y));
+                        path.BeginFigure(new Point(from.X, from.Y), false);
+                        path.LineTo(new Point(to.X, to.Y));
                         path.EndFigure(false);
                     }
-                double left = group.Min(t => Math.Min(t.From.X, t.To.X)), right = group.Max(t => Math.Max(t.From.X, t.To.X));
-                double low = group.Min(t => Math.Min(t.From.Y, t.To.Y)), high = group.Max(t => Math.Max(t.From.Y, t.To.Y));
-                var area = new Rect(left, low, right - left, high - low).Inflate(group.Key.Width);
+                if (kept.Count == 0) return null;
+                double left = kept.Min(l => Math.Min(l.From.X, l.To.X)), right = kept.Max(l => Math.Max(l.From.X, l.To.X));
+                double low = kept.Min(l => Math.Min(l.From.Y, l.To.Y)), high = kept.Max(l => Math.Max(l.From.Y, l.To.Y));
+                var area = new Rect(left, low, right - left, high - low).Inflate(Math.Max(group.Key.Width, cell));
                 return new Batch(area, group.Key.Width, lines);
             })
+            .OfType<Batch>()
             .ToList();
-        return _copper[layer] = batches;
+        return _copper[(layer, cell)] = batches;
+    }
+
+    private Rect BoardArea(Rect screen)
+    {
+        var a = _view.ToBoard(screen.Left, screen.Top);
+        var b = _view.ToBoard(screen.Right, screen.Bottom);
+        return new Rect(new Point(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y)),
+            new Point(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y)));
+    }
+
+    private Matrix CopperToScreen()
+    {
+        Point origin = Screen(0, 0), x = Screen(Tile, 0), y = Screen(0, Tile);
+        return new Matrix((x.X - origin.X) / Tile, (x.Y - origin.Y) / Tile,
+            (y.X - origin.X) / Tile, (y.Y - origin.Y) / Tile, origin.X, origin.Y);
     }
 
     private void DrawCopper(DrawingContext context, Rect visible)
     {
         if (_board is null) return;
+        var traces = _showTraces && _board.Traces.Count > 0;
+        var vias = _showVias && _board.Vias.Count > 0;
+        if (!traces && !vias) return;
         var picked = _net is not null || _found.Count > 0;
 
-        if (_showTraces && _board.Traces.Count > 0)
+        var size = Bounds.Size;
+        var scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
+        var layers = traces
+            ? Enumerable.Range(0, _board.Layers.Count).Where(LayerShown).OrderBy(Depth).ToList()
+            : [];
+        var key = (_board, $"{string.Join(',', layers)};{vias}", _view.BottomSide, size, scaling);
+        var toScreen = CopperToScreen();
+        // Room around the window, so that a short pan does not show bare edges.
+        double marginX = size.Width / 4, marginY = size.Height / 4;
+
+        if (_cache is null || key != _cacheKey || _settled && toScreen != _cacheMatrix)
         {
-            // The part of the board on screen, to skip what is outside it.
-            var a = _view.ToBoard(visible.Left, visible.Top);
-            var b = _view.ToBoard(visible.Right, visible.Bottom);
-            var seen = new Rect(new Point(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y)),
-                new Point(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y)));
-            Point origin = Screen(0, 0), x = Screen(Tile, 0), y = Screen(0, Tile);
-            var toScreen = new Matrix((x.X - origin.X) / Tile, (x.Y - origin.Y) / Tile,
-                (y.X - origin.X) / Tile, (y.Y - origin.Y) / Tile, origin.X, origin.Y);
-
-            var order = Enumerable.Range(0, _board.Layers.Count).Where(LayerShown).OrderBy(Depth);
-            using (context.PushOpacity(picked ? 0.35 : 1))
-            using (context.PushTransform(toScreen))
-                foreach (var layer in order)
-                {
-                    var brush = new SolidColorBrush(LayerColor(layer));
-                    foreach (var batch in Batches(layer))
-                        if (batch.Area.Intersects(seen))
-                            // Round ends cost more to draw and cannot be seen on thin lines.
-                            context.DrawGeometry(null,
-                                new Pen(brush, Math.Max(batch.Width, 1 / _view.Scale),
-                                    lineCap: batch.Width * _view.Scale < 3 ? PenLineCap.Flat : PenLineCap.Round),
-                                batch.Lines);
-                }
-
-            // The selected net is followed through every layer.
-            if (picked)
+            _cache?.Dispose();
+            var whole = new Size(size.Width + 2 * marginX, size.Height + 2 * marginY);
+            _cache = new RenderTargetBitmap(PixelSize.FromSize(whole, scaling), new Vector(96 * scaling, 96 * scaling));
+            using (var into = _cache.CreateDrawingContext())
+            using (into.PushTransform(Matrix.CreateTranslation(marginX, marginY)))
+                DrawAllCopper(into, new Rect(size).Inflate(new Thickness(marginX, marginY)), layers, vias, scaling);
+            (_cacheKey, _cacheMatrix) = (key, toScreen);
+            _settle?.Stop();
+        }
+        else if (toScreen != _lastMatrix && toScreen != _cacheMatrix)
+        {
+            // Still moving: wait until it stops before drawing sharp again.
+            if (_settle is null)
             {
-                var pens = new Dictionary<(int, double), Pen>();
-                var names = _net is null ? _found.AsEnumerable() : _found.Append(_net).Distinct(StringComparer.OrdinalIgnoreCase);
-                foreach (var trace in names.SelectMany(n => _board.TraceNets[n]))
+                _settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+                _settle.Tick += (_, _) =>
                 {
-                    Point from = Screen(trace.From.X, trace.From.Y), to = Screen(trace.To.X, trace.To.Y);
-                    var box = new Rect(new Point(Math.Min(from.X, to.X), Math.Min(from.Y, to.Y)),
-                        new Point(Math.Max(from.X, to.X), Math.Max(from.Y, to.Y)));
-                    if (!box.Inflate(1).Intersects(visible)) continue;
-                    if (!pens.TryGetValue((trace.Layer, trace.Width), out var pen))
-                    {
-                        var color = LayerColor(trace.Layer);
-                        pens[(trace.Layer, trace.Width)] = pen = new Pen(
-                            new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B)),
-                            Math.Max(2, trace.Width * _view.Scale), lineCap: PenLineCap.Round);
-                    }
-                    context.DrawLine(pen, from, to);
+                    _settle.Stop();
+                    _settled = true;
+                    InvalidateVisual();
+                };
+            }
+            _settle.Stop();
+            _settle.Start();
+        }
+        (_lastMatrix, _settled) = (toScreen, false);
+
+        using (context.PushOpacity(picked ? 0.35 : 1))
+        using (context.PushTransform(_cacheMatrix.Invert() * toScreen))
+            context.DrawImage(_cache, new Rect(-marginX, -marginY,
+                size.Width + 2 * marginX, size.Height + 2 * marginY));
+
+        if (picked) DrawPickedCopper(context, visible, traces, vias);
+    }
+
+    private void DrawAllCopper(DrawingContext context, Rect area, List<int> layers, bool vias, double scaling)
+    {
+        var seen = BoardArea(area);
+        // The largest power of two of mil that is no bigger than a pixel.
+        var pixel = 1 / (_view.Scale * scaling);
+        var cell = pixel < 2 ? 1 : 1 << (int)Math.Log2(pixel);
+
+        using (context.PushTransform(CopperToScreen()))
+            foreach (var layer in layers)
+            {
+                var brush = new SolidColorBrush(LayerColor(layer));
+                foreach (var batch in Batches(layer, cell))
+                    if (batch.Area.Intersects(seen))
+                        // Round ends cost more to draw and cannot be seen on thin lines.
+                        context.DrawGeometry(null,
+                            new Pen(brush, Math.Max(batch.Width, 1 / _view.Scale),
+                                lineCap: batch.Width * _view.Scale < 3 ? PenLineCap.Flat : PenLineCap.Round),
+                            batch.Lines);
+            }
+
+        if (vias) DrawVias(context, seen);
+    }
+
+    /// <summary>The selected net is followed through every layer. Drawn live and in full detail.</summary>
+    private void DrawPickedCopper(DrawingContext context, Rect visible, bool traces, bool vias)
+    {
+        var names = (_net is null ? _found.AsEnumerable() : _found.Append(_net).Distinct(StringComparer.OrdinalIgnoreCase))
+            .Where(n => n.Length > 0).ToList();
+        if (traces)
+        {
+            var pens = new Dictionary<(int, double), Pen>();
+            foreach (var trace in names.SelectMany(n => _board!.TraceNets[n]))
+            {
+                Point from = Screen(trace.From.X, trace.From.Y), to = Screen(trace.To.X, trace.To.Y);
+                var box = new Rect(new Point(Math.Min(from.X, to.X), Math.Min(from.Y, to.Y)),
+                    new Point(Math.Max(from.X, to.X), Math.Max(from.Y, to.Y)));
+                if (!box.Inflate(1).Intersects(visible)) continue;
+                if (!pens.TryGetValue((trace.Layer, trace.Width), out var pen))
+                {
+                    var color = LayerColor(trace.Layer);
+                    pens[(trace.Layer, trace.Width)] = pen = new Pen(
+                        new SolidColorBrush(Color.FromRgb(color.R, color.G, color.B)),
+                        Math.Max(2, trace.Width * _view.Scale), lineCap: PenLineCap.Round);
                 }
+                context.DrawLine(pen, from, to);
             }
         }
-
-        if (_showVias && _board.Vias.Count > 0) DrawVias(context, visible, picked);
+        if (!vias) return;
+        _viaNets ??= _board!.Vias.ToLookup(v => v.Net, StringComparer.OrdinalIgnoreCase);
+        var lit = new SolidColorBrush(ViaColor);
+        foreach (var via in names.SelectMany(n => _viaNets[n]))
+        {
+            var at = Screen(via.At.X, via.At.Y);
+            var radius = Math.Max(via.Radius * _view.Scale, 2.5);
+            if (visible.Contains(at)) context.DrawEllipse(lit, null, at, radius, radius);
+        }
     }
 
     /// <summary>One shape per square and size of via, which is far cheaper than a call for each via.</summary>
@@ -173,33 +258,14 @@ public sealed partial class BoardView
         })
         .ToList();
 
-    private void DrawVias(DrawingContext context, Rect visible, bool picked)
+    private void DrawVias(DrawingContext context, Rect seen)
     {
-        var a = _view.ToBoard(visible.Left, visible.Top);
-        var b = _view.ToBoard(visible.Right, visible.Bottom);
-        var seen = new Rect(new Point(Math.Min(a.X, b.X), Math.Min(a.Y, b.Y)),
-            new Point(Math.Max(a.X, b.X), Math.Max(a.Y, b.Y)));
-        Point origin = Screen(0, 0), x = Screen(Tile, 0), y = Screen(0, Tile);
-        var toScreen = new Matrix((x.X - origin.X) / Tile, (x.Y - origin.Y) / Tile,
-            (y.X - origin.X) / Tile, (y.Y - origin.Y) / Tile, origin.X, origin.Y);
-
-        var plain = new Pen(new SolidColorBrush(ViaColor, picked ? 0.35 : 1), 1 / _view.Scale);
-        using (context.PushTransform(toScreen))
+        var plain = new Pen(new SolidColorBrush(ViaColor), 1 / _view.Scale);
+        using (context.PushTransform(CopperToScreen()))
             foreach (var (area, radius, rings) in ViaBatches())
                 // Too small to make out when zoomed far out.
                 if (radius * _view.Scale >= 1.5 && area.Intersects(seen))
                     context.DrawGeometry(null, plain, rings);
-
-        if (!picked) return;
-        _viaNets ??= _board!.Vias.ToLookup(v => v.Net, StringComparer.OrdinalIgnoreCase);
-        var lit = new SolidColorBrush(ViaColor);
-        var names = _net is null ? _found.AsEnumerable() : _found.Append(_net).Distinct(StringComparer.OrdinalIgnoreCase);
-        foreach (var via in names.Where(n => n.Length > 0).SelectMany(n => _viaNets[n]))
-        {
-            var at = Screen(via.At.X, via.At.Y);
-            var radius = Math.Max(via.Radius * _view.Scale, 2.5);
-            if (visible.Contains(at)) context.DrawEllipse(lit, null, at, radius, radius);
-        }
     }
 
     /// <summary>The net of the trace or via under the pointer, among those on screen.</summary>
