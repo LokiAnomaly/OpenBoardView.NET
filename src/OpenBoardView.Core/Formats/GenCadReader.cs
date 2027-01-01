@@ -24,7 +24,7 @@ public static class GenCadReader
             if (!sections.ContainsKey(needed))
                 throw new InvalidDataException($"The GenCAD file has no ${needed} section.");
 
-        var file = new BoardFile();
+        var file = new BoardFile { ShowAllLayers = true };
         var unit = Units(Section("HEADER"));
         int Mil(double value) => (int)unit(value);
         BoardPoint Point(Line l, int at) => new(Mil(Number(l, at)), Mil(Number(l, at + 1)));

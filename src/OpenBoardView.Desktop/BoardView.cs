@@ -205,6 +205,8 @@ public sealed partial class BoardView : Control
             _copperNet = null;
             (_board, _net, _pin, _hoverPin, _hoverPart, _hoverNote, _notes, _needsFit, HasDrawn) =
                 (value, null, null, null, null, null, [], true, false);
+            if (value is { ShowAllLayers: true })
+                for (var i = 0; i < value.Layers.Count; i++) _chosen[i] = true;
             SelectionChanged?.Invoke();
             InvalidateVisual();
         }

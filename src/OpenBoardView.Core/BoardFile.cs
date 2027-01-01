@@ -57,6 +57,8 @@ public sealed class BoardFile
     public List<Nail> Nails { get; } = [];
     /// <summary>Copper, for the formats that have it.</summary>
     public List<CopperLayer> Layers { get; } = [];
+    /// <summary>Set when every copper layer should be on as the board opens, not only the side being viewed.</summary>
+    public bool ShowAllLayers { get; set; }
     public List<Trace> Traces { get; } = [];
     public List<Via> Vias { get; } = [];
 
