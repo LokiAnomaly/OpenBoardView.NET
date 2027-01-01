@@ -15,6 +15,8 @@ internal static class Program
             var term = string.Join(' ', args.Skip(withPdf ? 2 : 1));
             return SearchPipe.Send(SearchPipe.Name(withPdf ? args[1] : null), term) ? 0 : 2;
         }
+        // Makes Avalonia publish the timings shown in the frame time graphs; they cost nothing unwatched.
+        AppContext.SetSwitch("Avalonia.Diagnostics.Diagnostic.IsEnabled", true);
         return AppBuilder.Configure<App>().UsePlatformDetect()
             // Room on the graphics card for large boards; the usual limit is about 28 MB.
             .With(new SkiaOptions { MaxGpuResourceSizeBytes = 256L * 1024 * 1024 })

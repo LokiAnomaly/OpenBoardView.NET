@@ -376,8 +376,12 @@ public sealed partial class BoardView : Control
         ForgetHover();
     }
 
+    /// <summary>Raised each time the board is drawn again.</summary>
+    public event Action? Redrawn;
+
     public override void Render(DrawingContext context)
     {
+        Redrawn?.Invoke();
         var area = new Rect(Bounds.Size);
         context.FillRectangle(Background, area); // also makes the whole control receive the pointer
         if (_board is null)

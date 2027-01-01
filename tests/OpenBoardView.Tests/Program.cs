@@ -371,6 +371,25 @@ Check("local paths and the board's own share are allowed",
     Check("pins and parts are found under the pointer as before", same && hits > 100);
 }
 
+{
+    using var times = new FrameTimes();
+    using var meter = new System.Diagnostics.Metrics.Meter(FrameTimes.MeterName);
+    var draw = meter.CreateHistogram<double>("avalonia.comp.render.time");
+    var arrange = meter.CreateHistogram<double>("avalonia.ui.arrange.time");
+    draw.Record(3);
+    draw.Record(35);
+    draw.Record(2);
+    arrange.Record(1);
+    times.BoardRedrawn();
+    times.BoardRedrawn();
+    var read = times.Read();
+    Check("frame times keep the longest since the last redraw of the board",
+        read[0].Times is [35] && read[3].Times is [1] && read[4].Times is []);
+    for (var i = 0; i < FrameTimes.Kept + 5; i++) { draw.Record(i); times.BoardRedrawn(); }
+    var kept = times.Read()[0].Times;
+    Check("frame times forget the oldest", kept.Length == FrameTimes.Kept && kept[0] == 5);
+}
+
 static bool Rejects(Action load, string message)
 {
     try { load(); return false; }

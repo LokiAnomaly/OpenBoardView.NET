@@ -126,7 +126,11 @@
         </Border>
         <Grid DockPanel.Dock="Bottom" ColumnDefinitions="*,Auto" Margin="0,8,0,0">
           <TextBlock Name="Info" Classes="note"/>
-          <TextBlock Name="ReadoutText" Grid.Column="1" Classes="note" Margin="16,0,0,0"/>
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="16,0,0,0" Spacing="16">
+            <TextBlock Name="FpsText" Classes="note" Background="Transparent" Cursor="Hand"
+                       ToolTip.Tip="Show or hide the frame time graphs" Tapped="OnFpsTapped"/>
+            <TextBlock Name="ReadoutText" Classes="note"/>
+          </StackPanel>
         </Grid>
         <Border Name="NotePanel" DockPanel.Dock="Bottom" Classes="card" Padding="12,8" Margin="0,8,0,0" IsVisible="False">
           <StackPanel Spacing="8">

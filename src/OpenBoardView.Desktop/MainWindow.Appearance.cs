@@ -151,7 +151,10 @@ public partial class MainWindow
     private void ShowReadout()
     {
         var position = _settings.ShowPosition && _cursor is (var x, var y) ? Readout.Position(x, y) : "";
-        ReadoutText.Text = string.Join("    ", new[] { _settings.ShowFps ? _frameRate : "", position }.Where(t => t.Length > 0));
+        FpsText.IsVisible = _settings.ShowFps;
+        // Something to click before the first count is in.
+        FpsText.Text = _frameRate.Length > 0 ? _frameRate : "FPS: …";
+        ReadoutText.Text = position;
     }
 
     /// <summary>Counts the frames the window manages, which drop when drawing the board takes long.</summary>
@@ -163,11 +166,22 @@ public partial class MainWindow
         _frames = 0;
         _countingSince = null;
         _frameRate = "";
-        // Avalonia's own graphs, which show how long drawing takes.
-        RendererDiagnostics.DebugOverlays = count
-            ? Avalonia.Rendering.RendererDebugOverlays.RenderTimeGraph | Avalonia.Rendering.RendererDebugOverlays.LayoutTimeGraph
-            : Avalonia.Rendering.RendererDebugOverlays.None;
+        if (!count) _graphs?.Close();
         if (count) NextFrame(_frameLoop);
+    }
+
+    private FrameGraphWindow? _graphs;
+
+    private void OnFpsTapped(object? sender, TappedEventArgs e)
+    {
+        if (_graphs is not null)
+        {
+            _graphs.Close();
+            return;
+        }
+        _graphs = new FrameGraphWindow(View);
+        _graphs.Closed += (_, _) => _graphs = null;
+        _graphs.Show(this); // stays above the board, and closes with it
     }
 
     private void NextFrame(int loop) => RequestAnimationFrame(now =>
