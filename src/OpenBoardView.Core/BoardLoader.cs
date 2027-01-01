@@ -26,6 +26,7 @@ public static class BoardLoader
         // Before the other .brd formats, which look for words anywhere in the file.
         if (EagleReader.Matches(data)) return EagleReader.Read(data);
         if (GenCadReader.Matches(data)) return GenCadReader.Read(data);
+        if (CompoundFile.Matches(data)) return AdBinaryReader.Read(data);
         if (AdReader.Matches(data)) return AdReader.Read(data);
         if (PanelCadReader.Matches(data)) return PanelCadReader.Read(data);
         if (BrdReader.Matches(data)) return BrdReader.Read(data);

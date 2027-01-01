@@ -71,7 +71,7 @@ An independent .NET rewrite of [OpenBoardView](https://github.com/OpenBoardView/
 | GenCAD and panel `.cad` | |
 | FZ, CAE | Encrypted files need your key. |
 | XZZPCB | Needs your key. |
-| Altium text PCB | |
+| Altium PcbDoc, binary or text | Planes and pours from binary files only. |
 | KiCad `.kicad_pcb` | Pads, nets, outline, traces, vias and filled zones. |
 | Eagle `.brd` | XML only (Eagle 6 and later); no copper areas. |
 | Tebo-ICT View `.tvw` | No copper areas. A rectangle around the pins stands in for the outline. |
