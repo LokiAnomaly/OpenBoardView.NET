@@ -45,6 +45,7 @@ An independent .NET rewrite of [OpenBoardView](https://github.com/OpenBoardView/
 - Pan, zoom, rotate, flip and mirror, with keyboard controls.
 - Part outlines, pin names, hover details and the net web. Select a pin to show its net.
 - An info panel with the selected parts and their pins.
+- Copper traces and vias for TVW, GenCAD, KiCad, Eagle and Altium files that contain them, with a switch for each layer.
 - Background pictures for each board side.
 - Notes on a board (right-click), stored like the original’s, so existing ones show up.
 
@@ -71,9 +72,9 @@ An independent .NET rewrite of [OpenBoardView](https://github.com/OpenBoardView/
 | FZ, CAE | Encrypted files need your key. |
 | XZZPCB | Needs your key. |
 | Altium text PCB | |
-| KiCad `.kicad_pcb` | Pads, nets and outline; no traces, vias or copper areas. |
-| Eagle `.brd` | XML only (Eagle 6 and later); no traces, vias or copper areas. |
-| Tebo-ICT View `.tvw` | No traces or inner layers. A rectangle around the pins stands in for the outline. |
+| KiCad `.kicad_pcb` | Pads, nets, outline, traces and vias; no copper areas. |
+| Eagle `.brd` | XML only (Eagle 6 and later); no copper areas. |
+| Tebo-ICT View `.tvw` | No copper areas. A rectangle around the pins stands in for the outline. |
 | BoardView `.bv` | Access 2000 or later databases; Access 97 is not supported. |
 
 Keys are entered under **Settings**.

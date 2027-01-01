@@ -11,13 +11,22 @@ internal static class CadShapes
         if (a != b) file.Segments.Add((a, b));
     }
 
-    /// <summary>An arc as straight pieces. The sweep is in radians, counterclockwise.</summary>
-    public static void Arc(BoardFile file, (double X, double Y) centre, double radius, double start, double sweep)
+    /// <summary>The corners of an arc cut into straight pieces. The sweep is in radians, counterclockwise.</summary>
+    public static List<(double X, double Y)> ArcPoints((double X, double Y) centre, double radius, double start,
+        double sweep)
     {
         var steps = Math.Clamp((int)Math.Ceiling(Math.Abs(sweep) / 0.15), 1, 64);
-        (double, double) At(int i) =>
-            (centre.X + radius * Math.Cos(start + sweep * i / steps), centre.Y + radius * Math.Sin(start + sweep * i / steps));
-        for (var i = 0; i < steps; i++) Line(file, At(i), At(i + 1));
+        return Enumerable.Range(0, steps + 1)
+            .Select(i => (centre.X + radius * Math.Cos(start + sweep * i / steps),
+                          centre.Y + radius * Math.Sin(start + sweep * i / steps)))
+            .ToList();
+    }
+
+    /// <summary>An arc on the outline.</summary>
+    public static void Arc(BoardFile file, (double X, double Y) centre, double radius, double start, double sweep)
+    {
+        var points = ArcPoints(centre, radius, start, sweep);
+        for (var i = 0; i + 1 < points.Count; i++) Line(file, points[i], points[i + 1]);
     }
 
     /// <summary>Gives a part its place, and turns it into a through-hole part if all its pads are.</summary>

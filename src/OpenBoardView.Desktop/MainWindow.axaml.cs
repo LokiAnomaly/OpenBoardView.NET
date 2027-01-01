@@ -38,6 +38,7 @@ public partial class MainWindow : Window
         BuildSearchColumns();
         ShowVersion();
         ShowSettings();
+        (View.ShowTraces, View.ShowVias) = (_settings.ShowTraces, _settings.ShowVias);
         View.NoteRequested += EditNote;
         View.SelectionChanged += ShowInfo;
         View.SideChanged += ShowSideButtons;

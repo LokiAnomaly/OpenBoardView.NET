@@ -41,6 +41,8 @@ public sealed class Board
         Nets = file.Pins.Where(p => IsConnected(p.Net)).ToLookup(p => p.Net, StringComparer.OrdinalIgnoreCase);
 
         Segments = file.Segments;
+        (Layers, Traces, Vias) = (file.Layers, file.Traces, file.Vias);
+        TraceNets = file.Traces.Where(t => IsConnected(t.Net)).ToLookup(t => t.Net, StringComparer.OrdinalIgnoreCase);
         Outline = UprightOutline(file.Outline, file.Pins);
         if (Outline.Count < 3 && Segments.Count < 3)
         {
@@ -52,6 +54,36 @@ public sealed class Board
     }
 
     public IReadOnlyList<BoardPoint> Outline { get; }
+
+    public IReadOnlyList<CopperLayer> Layers { get; }
+    public IReadOnlyList<Trace> Traces { get; }
+    public IReadOnlyList<Via> Vias { get; }
+    public ILookup<string, Trace> TraceNets { get; }
+
+    /// <summary>The net of the nearest via or trace within reach of a point, or null.</summary>
+    /// <param name="layerShown">Which layers to look at.</param>
+    /// <param name="reach">Extra distance around the copper that still counts, in mil.</param>
+    public string? CopperNetAt(double x, double y, double reach, Func<int, bool> layerShown, bool vias)
+    {
+        string? found = null;
+        var best = reach;
+        foreach (var via in vias ? Vias : [])
+        {
+            var gap = Math.Sqrt(Math.Pow(via.At.X - x, 2) + Math.Pow(via.At.Y - y, 2)) - via.Radius;
+            if (gap <= best && IsConnected(via.Net)) (found, best) = (via.Net, Math.Max(gap, 0));
+        }
+        foreach (var trace in Traces)
+        {
+            if (!layerShown(trace.Layer) || !IsConnected(trace.Net)) continue;
+            double dx = trace.To.X - trace.From.X, dy = trace.To.Y - trace.From.Y;
+            var along = Math.Clamp(((x - trace.From.X) * dx + (y - trace.From.Y) * dy) / (dx * dx + dy * dy), 0, 1);
+            var gap = Math.Sqrt(Math.Pow(trace.From.X + along * dx - x, 2) + Math.Pow(trace.From.Y + along * dy - y, 2))
+                      - trace.Width / 2;
+            // A via lies on top of the traces that end in it.
+            if (gap < best) (found, best) = (trace.Net, Math.Max(gap, 0));
+        }
+        return found;
+    }
 
     /// <summary>Largest first, so that a large part never covers a small one.</summary>
     public IReadOnlyList<Component> DrawOrder { get; }

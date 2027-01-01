@@ -34,6 +34,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+The handling of copper traces and vias follows https://github.com/udaravima/OpenBoardView, branch
+`add-copper-traces`, under the MIT licence above.
+
 The reader for BoardView (.bv) files (`src/OpenBoardView.Core/Formats/BvReader.cs` and `JetDatabase.cs`) is ported
 from https://github.com/IamMrCupp/OpenBoardView, branch `feat/bv-import`, under the MIT licence above.
 

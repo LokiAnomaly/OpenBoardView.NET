@@ -9,7 +9,7 @@ using OpenBoardView.Core;
 namespace OpenBoardView.Desktop;
 
 /// <summary>Draws a board and handles pan, zoom and selection. Colours follow the original's dark scheme.</summary>
-public sealed class BoardView : Control
+public sealed partial class BoardView : Control
 {
     private IBrush Background = null!;
     private IBrush BoardFill = null!;
@@ -186,6 +186,7 @@ public sealed class BoardView : Control
     public string? SelectedNet => _net;
     /// <summary>What to look up in the PDF: the part picked last, or the net. A test pad stands for its net.</summary>
     public string? SelectedName => _parts.Count > 0 && !(_pin is not null && _board!.ComponentOf(_pin).IsTestPads)
+        && !(_pin is null && _net is not null && _net == _copperNet)
         ? _parts[^1].Name
         : _net ?? (_found.Count == 1 ? _found.First() : null);
 
@@ -197,6 +198,9 @@ public sealed class BoardView : Control
             _parts.Clear();
             _found.Clear();
             _labels.Clear();
+            _copper.Clear();
+            _toggled.Clear();
+            _copperNet = null;
             (_board, _net, _pin, _hoverPin, _hoverPart, _hoverNote, _notes, _needsFit, HasDrawn) =
                 (value, null, null, null, null, null, [], true, false);
             SelectionChanged?.Invoke();
@@ -397,6 +401,8 @@ public sealed class BoardView : Control
             if (ScreenBox(part).Intersects(visible))
                 DrawPart(context, part, picture is null && _fillParts && !_tuning.SlowCpu, highlighted.Contains(part));
         }
+
+        DrawCopper(context, visible);
 
         if (_showNetWeb && _pin is not null && _net is not null && !IsGround(_net))
         {
@@ -818,6 +824,7 @@ public sealed class BoardView : Control
         }
         var pin = _showPins ? PinAt(at) : null;
         _pin = pin;
+        _copperNet = null;
         _found.Clear();
         if (pin is not null)
         {
@@ -839,6 +846,14 @@ public sealed class BoardView : Control
         _net = null;
         var part = PartAt(at);
         if (!add) _parts.Clear();
+        // Copper lies under the parts, so it is picked only beside them.
+        if (part is null && CopperAt(at) is { } net)
+        {
+            _net = _copperNet = net;
+            AddPartsOnNet(net);
+            Report($"Net {net}");
+            return;
+        }
         if (part is not null && !_parts.Remove(part)) _parts.Add(part);
         Report(part is null ? "" : $"{part.Name}: {part.Pins.Count} pins  {part.Part.ManufacturerCode}");
     }

@@ -5,7 +5,7 @@ using System.Xml.Linq;
 namespace OpenBoardView.Core.Formats;
 
 /// <summary>
-/// Eagle boards (.brd) in the XML form of Eagle 6 and later. Traces, vias and pours are not shown.
+/// Eagle boards (.brd) in the XML form of Eagle 6 and later. Copper pours are not shown.
 /// </summary>
 public static class EagleReader
 {
@@ -49,6 +49,8 @@ public static class EagleReader
             foreach (var contact in signal.Elements("contactref"))
                 nets[(Text(contact, "element"), Text(contact, "pad"))] = Text(signal, "name");
 
+        Copper(file, board);
+
         var missing = 0;
         foreach (var element in board.Element("elements")?.Elements("element") ?? [])
         {
@@ -59,6 +61,33 @@ public static class EagleReader
         if (missing > 0) file.Warnings.Add($"{missing} parts have no package in the file and were left out.");
         if (file.Pins.Count == 0) throw new InvalidDataException("The Eagle board has no pads.");
         return file;
+    }
+
+    private static void Copper(BoardFile file, XElement board)
+    {
+        foreach (var signal in board.Element("signals")?.Elements("signal") ?? [])
+        {
+            var net = Text(signal, "name");
+            foreach (var via in signal.Elements("via"))
+            {
+                var diameter = Number(via, "diameter");
+                if (diameter <= 0) diameter = Number(via, "drill") * 1.5;
+                file.Vias.Add(new(CadShapes.Point((Number(via, "x") * MilPerMm, Number(via, "y") * MilPerMm)),
+                    diameter * MilPerMm / 2, net));
+            }
+            foreach (var wire in signal.Elements("wire"))
+            {
+                // 1 is the top, 16 the bottom; others between are inner layers. 19 marks what is not yet routed.
+                var number = (int)Number(wire, "layer");
+                if (number is < 1 or > 16) continue;
+                var layer = file.LayerOf(number == 1 ? "Top" : number == 16 ? "Bottom" : $"Layer {number}",
+                    number == 1 ? Side.Top : number == 16 ? Side.Bottom : Side.Both);
+                var points = WirePoints(wire, p => (p.X * MilPerMm, p.Y * MilPerMm), mirrored: false);
+                for (var i = 0; i + 1 < points.Count; i++)
+                    file.AddTrace(CadShapes.Point(points[i]), CadShapes.Point(points[i + 1]),
+                        Number(wire, "width") * MilPerMm, layer, net);
+            }
+        }
     }
 
     private static void Element(BoardFile file, XElement element, XElement package,
@@ -136,21 +165,25 @@ public static class EagleReader
         }
         if (item.Name.LocalName != "wire") return;
 
-        var from = place((Number(item, "x1"), Number(item, "y1")));
-        var to = place((Number(item, "x2"), Number(item, "y2")));
-        var sweep = Number(item, "curve") * Math.PI / 180;
+        var points = WirePoints(item, place, mirrored);
+        for (var i = 0; i + 1 < points.Count; i++) CadShapes.Line(file, points[i], points[i + 1]);
+    }
+
+    /// <summary>The ends of a wire, with the points between them if it is curved.</summary>
+    private static List<(double X, double Y)> WirePoints(XElement wire,
+        Func<(double X, double Y), (double X, double Y)> place, bool mirrored)
+    {
+        var from = place((Number(wire, "x1"), Number(wire, "y1")));
+        var to = place((Number(wire, "x2"), Number(wire, "y2")));
+        var sweep = Number(wire, "curve") * Math.PI / 180;
         if (mirrored) sweep = -sweep;
         double dx = to.X - from.X, dy = to.Y - from.Y;
-        if (Math.Abs(sweep) < 1e-6 || dx == 0 && dy == 0)
-        {
-            CadShapes.Line(file, from, to);
-            return;
-        }
+        if (Math.Abs(sweep) < 1e-6 || dx == 0 && dy == 0) return [from, to];
         // The centre lies on the line across the middle of the chord.
         var offset = 0.5 / Math.Tan(sweep / 2);
         var centre = ((from.X + to.X) / 2 - dy * offset, (from.Y + to.Y) / 2 + dx * offset);
         var radius = Math.Sqrt(dx * dx + dy * dy) / (2 * Math.Abs(Math.Sin(sweep / 2)));
-        CadShapes.Arc(file, centre, radius, Math.Atan2(from.Y - centre.Item2, from.X - centre.Item1), sweep);
+        return CadShapes.ArcPoints(centre, radius, Math.Atan2(from.Y - centre.Item2, from.X - centre.Item1), sweep);
     }
 
     /// <summary>From text such as "R90" or "MR270".</summary>

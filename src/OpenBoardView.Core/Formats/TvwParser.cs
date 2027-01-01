@@ -10,9 +10,21 @@ internal readonly record struct TvwPoint(int X, int Y);
 
 internal sealed record TvwPad(int Net, int Shape, TvwPoint At, bool Exposed, bool Copper, bool Hole);
 
+internal readonly record struct TvwLine(int Net, int Shape, TvwPoint From, TvwPoint To);
+
+internal readonly record struct TvwArc(int Net, int Shape, TvwPoint Centre, int Radius, float Start, float Sweep);
+
+internal sealed record TvwHole(int Net, int Tool, TvwPoint At);
+
 internal sealed class TvwLayer
 {
+    public string Name = "";
     public int Type;
+    public List<TvwLine> Lines = [];
+    public List<TvwArc> Arcs = [];
+    /// <summary>For a drill layer: the size of each tool, and the holes.</summary>
+    public List<uint> Tools = [];
+    public List<TvwHole> Holes = [];
     public List<TvwPoint> ShapeSizes = [];
     public List<TvwPad> Pads = [];
 }
@@ -57,6 +69,7 @@ internal ref struct TvwParser(ReadOnlySpan<byte> data)
     private int S32() => BinaryPrimitives.ReadInt32LittleEndian(Take(4));
     private uint U32() => BinaryPrimitives.ReadUInt32LittleEndian(Take(4));
     private TvwPoint Point() => new(S32(), S32());
+    private float F32() => BinaryPrimitives.ReadSingleLittleEndian(Take(4));
     private string Text() => LineReader.Decode(Take(U8()));
 
     /// <summary>A number of records, which cannot be more than what is left of the file could hold.</summary>
@@ -119,23 +132,28 @@ internal ref struct TvwParser(ReadOnlySpan<byte> data)
 
         Expect(2);
         Expect(1);
-        Text(); // name
+        var name = Text();
         Text(); // first name
         Text(); // source file
-        var layer = new TvwLayer { Type = S32() };
+        var layer = new TvwLayer { Name = name, Type = S32() };
         Skip(8); // colours
-        if (kind == 1) Drills();
+        if (kind == 1) Drills(layer);
         else Logic(layer);
         return layer;
     }
 
-    private void Drills()
+    private void Drills(TvwLayer layer)
     {
         Expect(0);
         Expect(0);
         var tools = Count(1);
         if (tools == 0) return; // an empty layer
-        for (var i = 1; i < tools; i++) Skip(1 + 1 + 4 + 5 * 4 + 3);
+        for (var i = 1; i < tools; i++)
+        {
+            Skip(1 + 1);
+            layer.Tools.Add(U32());
+            Skip(5 * 4 + 3);
+        }
         if (U8() != 0) throw Bad("unexpected data before the drill holes");
         var holes = Count(13);
         Skip(4);
@@ -143,7 +161,7 @@ internal ref struct TvwParser(ReadOnlySpan<byte> data)
         for (var i = 0; i < holes; i++)
         {
             var code = U8();
-            if (code == 0x08) Skip(16); // hole
+            if (code == 0x08) layer.Holes.Add(new(S32(), (int)U32() - 1, Point()));
             else if (code is 0x0A or 0x0B) Skip(28); // slot
             else throw Bad($"unknown drill code {code}");
         }
@@ -165,14 +183,14 @@ internal ref struct TvwParser(ReadOnlySpan<byte> data)
             Expect(0);
             Expect(1);
             Pads(layer);
-            Lines();
-            Arcs();
+            Lines(layer);
+            Arcs(layer);
             Surfaces();
             if (order == 2)
             {
                 Skip(16);
-                Lines();
-                Arcs();
+                Lines(layer);
+                Arcs(layer);
                 Expect(0);
             }
         }
@@ -257,21 +275,22 @@ internal ref struct TvwParser(ReadOnlySpan<byte> data)
         }
     }
 
-    /// <summary>Traces, which are not shown.</summary>
-    private void Lines()
+    private void Lines(TvwLayer layer)
     {
         var count = Count(24);
         if (count == 0) return;
         Expect(0);
-        Skip(count * 24);
+        for (var i = 0; i < count; i++)
+            layer.Lines.Add(new(S32(), (int)U32() - 10, Point(), Point()));
     }
 
-    private void Arcs()
+    private void Arcs(TvwLayer layer)
     {
         var count = Count(28);
         if (count == 0) return;
         Expect(0);
-        Skip(count * 28);
+        for (var i = 0; i < count; i++)
+            layer.Arcs.Add(new(S32(), (int)U32() - 10, Point(), S32(), F32(), F32()));
     }
 
     private void Surfaces()

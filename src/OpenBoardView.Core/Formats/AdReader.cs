@@ -21,11 +21,15 @@ public static class AdReader
         var components = new List<Component>();
         var pads = new List<Pad>();
         var netCount = 0;
+        var copper = new List<string>();
         var block = Block.None;
 
         foreach (var bytes in LineReader.Lines(data))
         {
             var line = LineReader.Decode(bytes);
+            // Copper is read at the end, when all net names are known. The outline is handled below.
+            if (line.Contains("RECORD=Track") || line.Contains("RECORD=Arc") || line.Contains("RECORD=Via"))
+                copper.Add(line);
             if (line.Contains("RECORD=Track")) block = Block.Track;
             if (line.Contains("RECORD=Net")) block = Block.Net;
             if (line.Contains("RECORD=Component")) block = Block.Component;
@@ -92,6 +96,8 @@ public static class AdReader
         // Altium has no net for unconnected pads, so one is added.
         nets[netCount + 1] = "UNCONNECTED";
 
+        AddCopper(file, copper, nets);
+
         var byPart = pads.ToLookup(p => p.Part);
         var pins = new List<Pin>();
         foreach (var component in components)
@@ -116,6 +122,43 @@ public static class AdReader
         }
         file.Pins.AddRange(pins.OrderBy(p => Leading(p.Number!)));
         return file;
+    }
+
+    private static void AddCopper(BoardFile file, List<string> records, Dictionary<int, string> nets)
+    {
+        foreach (var line in records)
+        {
+            var net = line.Contains("|NET=") ? nets.GetValueOrDefault(Integer(line, "|NET=") + 1, "") : "UNCONNECTED";
+            double Value(string key)
+            {
+                var at = 0;
+                return Number(line, key, ref at, out var value) ? value : 0;
+            }
+            BoardPoint At(double x, double y) => new((int)Math.Round(x), (int)Math.Round(y));
+
+            if (line.Contains("RECORD=Via"))
+            {
+                file.Vias.Add(new(At(Value("|X="), Value("|Y=")), Value("|DIAMETER=") / 2, net));
+                continue;
+            }
+            var name = Text(line, "|LAYER=") ?? "";
+            var side = name == "TOP" ? Side.Top : name == "BOTTOM" ? Side.Bottom : Side.Both;
+            if (side == Side.Both && !name.StartsWith("MID", StringComparison.Ordinal)) continue;
+            var layer = file.LayerOf(name, side);
+            var width = Value("|WIDTH=");
+            if (line.Contains("RECORD=Track"))
+                file.AddTrace(At(Value("X1="), Value("Y1=")), At(Value("X2="), Value("Y2=")), width, layer, net);
+            else
+            {
+                var start = Value("|STARTANGLE=") * Math.PI / 180;
+                var sweep = Value("|ENDANGLE=") * Math.PI / 180 - start;
+                if (sweep <= 0) sweep += 2 * Math.PI;
+                var points = CadShapes.ArcPoints((Value("LOCATION.X="), Value("LOCATION.Y=")), Value("|RADIUS="), start,
+                    Math.Min(sweep, 2 * Math.PI));
+                for (var i = 0; i + 1 < points.Count; i++)
+                    file.AddTrace(CadShapes.Point(points[i]), CadShapes.Point(points[i + 1]), width, layer, net);
+            }
+        }
     }
 
     /// <summary>The number a pin name starts with, or 0, like strtod.</summary>

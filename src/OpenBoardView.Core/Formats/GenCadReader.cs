@@ -44,6 +44,8 @@ public static class GenCadReader
         var shapes = Shapes(Section("SHAPES"));
         ReadComponents(file, Section("COMPONENTS"), shapes, padStacks, signals, Point, unit);
 
+        ReadTraces(file, Section("TRACKS"), Section("ROUTES"), Point, unit);
+
         // Test pads: the vias of the routes, shown on both sides.
         var route = "";
         foreach (var l in Section("ROUTES"))
@@ -62,6 +64,37 @@ public static class GenCadReader
                 Probe = nail.Probe, Net = nail.Net, Radius = 0.5,
             });
         return file;
+    }
+
+    private static void ReadTraces(BoardFile file, List<Line> tracks, List<Line> routes,
+        Func<Line, int, BoardPoint> point, Func<double, double> unit)
+    {
+        var widths = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (var l in tracks)
+            if (l.Keyword == "TRACK" && l.Args.Count >= 2) widths[l.Args[0]] = unit(Number(l, 1));
+
+        var net = "";
+        var width = 5.0;
+        var layerName = "";
+        foreach (var l in routes)
+        {
+            if (l.Keyword == "ROUTE") net = Unquote(l.Rest);
+            else if (l.Keyword == "TRACK") width = widths.GetValueOrDefault(l.Args.FirstOrDefault() ?? "", 5);
+            else if (l.Keyword == "LAYER") layerName = l.Args.FirstOrDefault() ?? "";
+            else if (l.Keyword == "LINE" && l.Args.Count >= 4 && IsCopper(layerName))
+                file.AddTrace(point(l, 0), point(l, 2), width, Layer(), net);
+            else if (l.Keyword == "ARC" && l.Args.Count >= 6 && IsCopper(layerName))
+            {
+                var points = ArcPoints(point(l, 0), point(l, 2), point(l, 4));
+                for (var i = 0; i + 1 < points.Count; i++)
+                    file.AddTrace(points[i], points[i + 1], width, Layer(), net);
+            }
+        }
+
+        static bool IsCopper(string name) =>
+            name is "TOP" or "BOTTOM" || name.StartsWith("INNER", StringComparison.Ordinal);
+        int Layer() => file.LayerOf(layerName,
+            layerName == "TOP" ? Side.Top : layerName == "BOTTOM" ? Side.Bottom : Side.Both);
     }
 
     private static void ReadComponents(BoardFile file, List<Line> lines,
@@ -169,18 +202,22 @@ public static class GenCadReader
 
     private static void AddArc(BoardFile file, BoardPoint from, BoardPoint to, BoardPoint centre)
     {
+        var points = ArcPoints(from, to, centre);
+        for (var i = 0; i + 1 < points.Count; i++) file.Segments.Add((points[i], points[i + 1]));
+    }
+
+    /// <summary>Counterclockwise from one end to the other.</summary>
+    private static List<BoardPoint> ArcPoints(BoardPoint from, BoardPoint to, BoardPoint centre)
+    {
         var radius = Math.Sqrt(Math.Pow(from.X - centre.X, 2) + Math.Pow(from.Y - centre.Y, 2));
         var start = Math.Atan2(from.Y - centre.Y, from.X - centre.X);
         var end = Math.Atan2(to.Y - centre.Y, to.X - centre.X);
         if (end < start) end += 2 * Math.PI;
-        BoardPoint last = from, p = from;
+        List<BoardPoint> points = [from];
         for (var a = start + 0.1; a < end; a += 0.1)
-        {
-            p = new BoardPoint((int)(centre.X + radius * Math.Cos(a)), (int)(centre.Y + radius * Math.Sin(a)));
-            file.Segments.Add((last, p));
-            last = p;
-        }
-        file.Segments.Add((p, to));
+            points.Add(new((int)(centre.X + radius * Math.Cos(a)), (int)(centre.Y + radius * Math.Sin(a))));
+        points.Add(to);
+        return points;
     }
 
     private static Dictionary<string, PadStack> PadStacks(List<Line> lines)

@@ -10,6 +10,8 @@ public sealed class Settings
     public string CaeKey { get; set; } = "";
     public string XzzKey { get; set; } = "";
     public bool ShowNetWeb { get; set; }
+    public bool ShowTraces { get; set; } = true;
+    public bool ShowVias { get; set; } = true;
     public bool ShowPins { get; set; } = true;
     public bool ShowPinNames { get; set; } = true;
     public bool ShowPartNames { get; set; } = true;

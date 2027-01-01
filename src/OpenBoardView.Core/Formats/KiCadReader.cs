@@ -40,10 +40,35 @@ public static class KiCadReader
         foreach (var item in root.Lists)
         {
             if (item.Name is "footprint" or "module") Footprint(file, item, nets, testPads);
+            else if (item.Name is "segment" or "arc" or "via") Copper(file, item, nets);
             else Outline(file, item, p => (p.X * MilPerMm, -p.Y * MilPerMm));
         }
         if (file.Pins.Count == 0) throw new InvalidDataException("The KiCad board has no pads.");
         return file;
+    }
+
+    private static void Copper(BoardFile file, Node item, Dictionary<string, string> nets)
+    {
+        var node = item.Find("net");
+        var net = node is null ? "" : node.Words.Count > 1 ? node.Word(1) : nets.GetValueOrDefault(node.Word(0), node.Word(0));
+        if (net.Length == 0) net = "UNCONNECTED";
+        (double X, double Y) At(string name) =>
+            item.Find(name) is { } n ? (n.Number(0) * MilPerMm, -n.Number(1) * MilPerMm) : (0, 0);
+
+        if (item.Name == "via")
+        {
+            file.Vias.Add(new(CadShapes.Point(At("at")), (item.Find("size")?.Number(0) ?? 0) * MilPerMm / 2, net));
+            return;
+        }
+        var name = item.Find("layer")?.Word(0) ?? "";
+        if (!name.EndsWith(".Cu", StringComparison.Ordinal)) return;
+        var layer = file.LayerOf(name, name == "F.Cu" ? Side.Top : name == "B.Cu" ? Side.Bottom : Side.Both);
+        var width = (item.Find("width")?.Number(0) ?? 0) * MilPerMm;
+        var points = item.Name == "arc" && item.Find("mid") is not null
+            ? ThroughThree(At("start"), At("mid"), At("end"))
+            : [At("start"), At("end")];
+        for (var i = 0; i + 1 < points.Count; i++)
+            file.AddTrace(CadShapes.Point(points[i]), CadShapes.Point(points[i + 1]), width, layer, net);
     }
 
     private static void Footprint(BoardFile file, Node footprint, Dictionary<string, string> nets, List<Pin> testPads)
@@ -137,8 +162,11 @@ public static class KiCadReader
                 break;
             }
             case "arc" when item.Find("mid") is not null:
-                ThroughThree(file, place(Raw("start")), place(Raw("mid")), place(Raw("end")));
+            {
+                var arc = ThroughThree(place(Raw("start")), place(Raw("mid")), place(Raw("end")));
+                for (var i = 0; i + 1 < arc.Count; i++) CadShapes.Line(file, arc[i], arc[i + 1]);
                 break;
+            }
             case "arc":
             {
                 // KiCad 5: "start" is the centre and "end" where the arc begins; the angle is clockwise on screen.
@@ -160,14 +188,11 @@ public static class KiCadReader
         }
     }
 
-    private static void ThroughThree(BoardFile file, (double X, double Y) a, (double X, double Y) b, (double X, double Y) c)
+    private static List<(double X, double Y)> ThroughThree((double X, double Y) a, (double X, double Y) b,
+        (double X, double Y) c)
     {
         var d = 2 * (a.X * (b.Y - c.Y) + b.X * (c.Y - a.Y) + c.X * (a.Y - b.Y));
-        if (Math.Abs(d) < 1e-6)
-        {
-            CadShapes.Line(file, a, c);
-            return;
-        }
+        if (Math.Abs(d) < 1e-6) return [a, c];
         double aa = a.X * a.X + a.Y * a.Y, bb = b.X * b.X + b.Y * b.Y, cc = c.X * c.X + c.Y * c.Y;
         var centre = (X: (aa * (b.Y - c.Y) + bb * (c.Y - a.Y) + cc * (a.Y - b.Y)) / d,
                       Y: (aa * (c.X - b.X) + bb * (a.X - c.X) + cc * (b.X - a.X)) / d);
@@ -176,7 +201,7 @@ public static class KiCadReader
         var sweep = Turn(Angle(c));
         if (Turn(Angle(b)) > sweep) sweep -= 2 * Math.PI; // the other way round, to pass the middle point
         var radius = Math.Sqrt(Math.Pow(a.X - centre.X, 2) + Math.Pow(a.Y - centre.Y, 2));
-        CadShapes.Arc(file, centre, radius, Angle(a), sweep);
+        return CadShapes.ArcPoints(centre, radius, Angle(a), sweep);
     }
 
     private static Node Parse(string text)

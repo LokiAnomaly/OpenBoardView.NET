@@ -55,6 +55,25 @@ public sealed class BoardFile
     public List<Part> Parts { get; } = [];
     public List<Pin> Pins { get; } = [];
     public List<Nail> Nails { get; } = [];
+    /// <summary>Copper, for the formats that have it.</summary>
+    public List<CopperLayer> Layers { get; } = [];
+    public List<Trace> Traces { get; } = [];
+    public List<Via> Vias { get; } = [];
+
+    /// <summary>The place of a copper layer, which is added if it is new.</summary>
+    internal int LayerOf(string name, Side side)
+    {
+        var at = Layers.FindIndex(l => l.Name == name);
+        if (at >= 0) return at;
+        Layers.Add(new(name, side));
+        return Layers.Count - 1;
+    }
+
+    internal void AddTrace(BoardPoint from, BoardPoint to, double width, int layer, string net)
+    {
+        if (from != to) Traces.Add(new(from, to, width, layer, net));
+    }
+
     /// <summary>Problems that did not stop the file from loading.</summary>
     public List<string> Warnings { get; } = [];
 

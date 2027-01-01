@@ -292,6 +292,54 @@ Check("local paths and the board's own share are allowed",
         guessed.Outline.Max(p => p.Y) - guessed.Outline.Min(p => p.Y) == 400);
 }
 
+{
+    BoardFile Text(string content)
+    {
+        var path = Path.GetTempFileName();
+        File.WriteAllText(path, content);
+        try { return BoardLoader.Load(path); }
+        finally { File.Delete(path); }
+    }
+
+    var gencad = Text("GENCAD 1.4\n$HEADER\n$ENDHEADER\n$SHAPES\nSHAPE s\nPIN 1 p 0 0\n$ENDSHAPES\n" +
+        "$COMPONENTS\nCOMPONENT R1\nPLACE 0 0\nSHAPE s\n$ENDCOMPONENTS\n$SIGNALS\nSIGNAL GND\nNODE R1 1\n$ENDSIGNALS\n" +
+        "$TRACKS\nTRACK w 12\n$ENDTRACKS\n$ROUTES\nROUTE GND\nTRACK w\nLAYER TOP\nLINE 0 0 100 0\n" +
+        "LAYER INNER1\nARC 100 0 0 100 0 0\nLAYER SOLDERMASK\nLINE 0 0 5 5\n$ENDROUTES\n");
+    Check("GenCAD traces", gencad.Layers.SequenceEqual([new("TOP", OpenBoardView.Core.Side.Top),
+            new("INNER1", OpenBoardView.Core.Side.Both)]) &&
+        gencad.Traces[0] == new Trace(new(0, 0), new(100, 0), 12, 0, "GND") && gencad.Traces.Count > 10 &&
+        gencad.Traces[^1].To == new BoardPoint(0, 100));
+
+    var copper = new Board(gencad);
+    Check("copper is found under a point", copper.CopperNetAt(50, 5, 2, _ => true, true) == "GND" &&
+        copper.CopperNetAt(50, 20, 2, _ => true, true) is null && copper.CopperNetAt(50, 5, 2, _ => false, true) is null);
+
+    var kicad = Text("(kicad_pcb (net 1 \"GND\") (footprint \"x\" (layer \"F.Cu\") (at 0 0) " +
+        "(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"GND\"))) " +
+        "(segment (start 0 0) (end 2.54 0) (width 0.254) (layer \"F.Cu\") (net 1)) " +
+        "(arc (start 0 0) (mid 1 1) (end 2 0) (width 0.254) (layer \"In1.Cu\") (net 1)) " +
+        "(via (at 2.54 0) (size 0.508) (layers \"F.Cu\" \"B.Cu\") (net 1)))");
+    Check("KiCad traces and vias", kicad.Traces[0] is { From: { X: 0, Y: 0 }, To: { X: 100, Y: 0 }, Net: "GND" } &&
+        kicad.Layers.Count == 2 && kicad.Traces.Count > 3 && kicad.Vias is [{ At.X: 100, Net: "GND" }] &&
+        kicad.Segments.Count == 0);
+
+    var eagle = Text("<?xml version=\"1.0\"?><eagle version=\"9\"><drawing><board><libraries><library name=\"l\">" +
+        "<packages><package name=\"p\"><smd name=\"1\" x=\"0\" y=\"0\" dx=\"1\" dy=\"1\" layer=\"1\"/></package>" +
+        "</packages></library></libraries><elements><element name=\"R1\" library=\"l\" package=\"p\" x=\"0\" y=\"0\"/>" +
+        "</elements><signals><signal name=\"GND\"><wire x1=\"0\" y1=\"0\" x2=\"2.54\" y2=\"0\" width=\"0.254\" layer=\"16\"/>" +
+        "<wire x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\" width=\"0\" layer=\"19\"/>" +
+        "<via x=\"2.54\" y=\"0\" drill=\"0.3\"/></signal></signals></board></drawing></eagle>");
+    Check("Eagle traces and vias", eagle.Traces is [{ To.X: 100, Net: "GND" }] &&
+        eagle.Layers[0].Side == OpenBoardView.Core.Side.Bottom && eagle.Vias.Count == 1);
+
+    var routed = Text(File.ReadAllText(Path.Combine(samples, "demo-altium.pcbdoc")).TrimEnd() +
+        "\n|RECORD=Track|LAYER=TOP|NET=0|X1=10mil|Y1=10mil|X2=60mil|Y2=10mil|WIDTH=8mil" +
+        "\n|RECORD=Via|NET=1|X=60mil|Y=10mil|DIAMETER=20mil\n");
+    Check("Altium traces and vias", routed.Traces is [{ Width: 8, Net: "GND" }] &&
+        routed.Vias is [{ Radius: 10, Net: "PP3V3" }] &&
+        routed.Segments.Count == BoardLoader.Load(Path.Combine(samples, "demo-altium.pcbdoc")).Segments.Count);
+}
+
 static bool Rejects(Action load, string message)
 {
     try { load(); return false; }

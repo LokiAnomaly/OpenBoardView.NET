@@ -43,6 +43,8 @@ public partial class MainWindow
               $"Nets: {board.Nets.Count}    Size: {board.Bounds.Width / 1000:0.00} x {board.Bounds.Height / 1000:0.00}\"";
         if (board is null || !InfoPanel.IsVisible) return;
 
+        if (board.Traces.Count > 0 || board.Vias.Count > 0) InfoContent.Children.Add(CopperControls(board));
+
         var parts = View.SelectedParts;
         // A test pad belongs to no part, so the net is shown on its own.
         if (View.SelectedNet is { } net) InfoContent.Children.Add(NetInfo(board, net));
@@ -58,6 +60,54 @@ public partial class MainWindow
             InfoContent.Children.Add(PartInfo(part));
         if (parts.Count > PartsShown)
             InfoContent.Children.Add(new TextBlock { Text = $"and {parts.Count - PartsShown} more", Opacity = 0.6 });
+    }
+
+    private bool _copperOpen = true;
+
+    /// <summary>Switches for traces, vias and each copper layer.</summary>
+    private Expander CopperControls(Board board)
+    {
+        var stack = new StackPanel();
+        CheckBox Add(object content, bool on, Action<bool> set)
+        {
+            var box = new CheckBox { Content = content, IsChecked = on, MinHeight = 24 };
+            box.IsCheckedChanged += (_, _) => set(box.IsChecked == true);
+            stack.Children.Add(box);
+            return box;
+        }
+        void Save()
+        {
+            if (SaveSettings() is { } error) Info.Text = error;
+        }
+
+        if (board.Traces.Count > 0)
+            Add("Traces", View.ShowTraces, on => { View.ShowTraces = _settings.ShowTraces = on; Save(); });
+        if (board.Vias.Count > 0)
+            Add($"Vias ({board.Vias.Count})", View.ShowVias, on => { View.ShowVias = _settings.ShowVias = on; Save(); });
+        for (var i = 0; i < board.Layers.Count; i++)
+        {
+            var layer = i;
+            var name = new TextBlock
+            {
+                Text = board.Layers[layer].Name,
+                Foreground = new SolidColorBrush(Color.FromRgb(View.LayerColor(layer).R, View.LayerColor(layer).G,
+                    View.LayerColor(layer).B)),
+            };
+            Add(name, View.LayerOn(layer), on => View.SetLayer(layer, on));
+        }
+
+        var expander = new Expander
+        {
+            Header = "Copper",
+            Content = stack,
+            IsExpanded = _copperOpen,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+        };
+        expander.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == Expander.IsExpandedProperty) _copperOpen = expander.IsExpanded;
+        };
+        return expander;
     }
 
     private sealed record NetEntry(Pin Pin, string Label)
