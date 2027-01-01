@@ -21,6 +21,10 @@ public sealed class Settings
     public bool FillParts { get; set; } = true;
     public bool FillBoard { get; set; } = true;
     public bool ShowInfoPanel { get; set; } = true;
+    public bool PanelReadings { get; set; } = true;
+    public bool PanelMarks { get; set; } = true;
+    public bool ListReadings { get; set; } = true;
+    public bool ListMarks { get; set; } = true;
     public double InfoPanelWidth { get; set; } = 300;
     public bool ZoomOnNet { get; set; } = true;
     public bool PartsOnNet { get; set; } = true;

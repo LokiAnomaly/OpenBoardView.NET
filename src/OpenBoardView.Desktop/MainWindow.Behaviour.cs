@@ -46,6 +46,7 @@ public partial class MainWindow
             if (name.Length > 0 && FontFinder.Find(name) is null) Info.Text = $"No font named {name} is installed.";
         };
         Row("Font", font);
+        ShowRepairOptions();
         ApplyBehaviour();
     }
 

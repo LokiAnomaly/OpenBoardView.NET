@@ -178,6 +178,8 @@
             <DockPanel>
               <StackPanel DockPanel.Dock="Top" Spacing="2" Margin="0,0,9,8">
                 <TextBlock Name="BoardSummary" Classes="note" Text="No board loaded."/>
+                <CheckBox Name="ReadingsBox" Content="Reference readings" IsCheckedChanged="OnRepairOption"/>
+                <CheckBox Name="MarksBox" Content="Check marks" IsCheckedChanged="OnRepairOption"/>
                 <CheckBox Name="ZoomNetBox" Content="Zoom on selected net" IsCheckedChanged="OnViewOption"/>
                 <CheckBox Name="PartsNetBox" Content="Select all parts on net" IsCheckedChanged="OnViewOption"/>
                 <CheckBox Name="PdfWholeBox" Content="PDF: whole words only" IsCheckedChanged="OnViewOption"/>

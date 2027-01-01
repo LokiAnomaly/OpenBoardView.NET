@@ -275,7 +275,7 @@ public partial class MainWindow : Window
     {
         var parts = View.Board?.PartList(PartsFilter.Text?.Trim() ?? "") ?? [];
         PartsList.ItemsSource = parts
-            .Select(p => new Entry(p.Name, $"{p.Name}    {Pins(p.Pins.Count)}    {p.Part.ManufacturerCode}"))
+            .Select(p => new Entry(p.Name, $"{p.Name}    {Pins(p.Pins.Count)}    {p.Part.ManufacturerCode}{MarkText(p.Name)}"))
             .ToList();
         PartsCount.Text = View.Board is null ? "Open a board file first." : $"{parts.Count} parts";
     }
@@ -283,7 +283,7 @@ public partial class MainWindow : Window
     private void FillNets()
     {
         var nets = View.Board?.NetList(NetsFilter.Text?.Trim() ?? "") ?? [];
-        NetsList.ItemsSource = nets.Select(n => new Entry(n.Key, $"{n.Key}    {Pins(n.Count())}")).ToList();
+        NetsList.ItemsSource = nets.Select(n => new Entry(n.Key, $"{n.Key}    {Pins(n.Count())}{ReadingText(n.Key)}")).ToList();
         NetsCount.Text = View.Board is null ? "Open a board file first." : $"{nets.Count} nets";
     }
 

@@ -41,7 +41,9 @@ public partial class MainWindow
         BoardSummary.Text = board is null
             ? "No board loaded."
             : $"Pins: {board.Pins.Count}    Parts: {board.Components.Count(c => !c.IsTestPads)}\n" +
-              $"Nets: {board.Nets.Count}    Size: {board.Bounds.Width / 1000:0.00} x {board.Bounds.Height / 1000:0.00}\"";
+              $"Nets: {board.Nets.Count}\n" +
+              $"Size: {board.Bounds.Width * 0.0254:0.0} x {board.Bounds.Height * 0.0254:0.0} mm " +
+              $"({board.Bounds.Width / 1000:0.00} x {board.Bounds.Height / 1000:0.00}\")";
         if (board is null || !InfoPanel.IsVisible) return;
 
         if (board.Traces.Count > 0 || board.Vias.Count > 0 || board.Areas.Count > 0) InfoContent.Children.Add(CopperControls(board));
@@ -170,7 +172,7 @@ public partial class MainWindow
         var stack = new StackPanel { Spacing = 4 };
         stack.Children.Add(Copyable(net));
         stack.Children.Add(new TextBlock { Text = $"Net, {Pins(pins.Count)}", FontSize = 12 });
-        stack.Children.Add(ReadingBoxes(net));
+        if (_settings.PanelReadings) stack.Children.Add(ReadingBoxes(net));
         var frame = new Border { Child = list };
         frame.Classes.Add("pins");
         stack.Children.Add(frame);
@@ -216,7 +218,7 @@ public partial class MainWindow
         if (part.Part.ManufacturerCode is { Length: > 0 } code)
             stack.Children.Add(new SelectableTextBlock { Text = code, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         stack.Children.Add(buttons);
-        stack.Children.Add(MarkBox(part.Name));
+        if (_settings.PanelMarks) stack.Children.Add(MarkBox(part.Name));
         var frame = new Border { Child = list };
         frame.Classes.Add("pins");
         stack.Children.Add(frame);
