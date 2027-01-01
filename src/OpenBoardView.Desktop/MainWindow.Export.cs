@@ -21,19 +21,27 @@ public partial class MainWindow
                 FileTypeChoices = [new FilePickerFileType("PNG image") { Patterns = ["*.png"] }],
             });
             if (file is null) return;
-            var scale = RenderScaling;
-            using var picture = new RenderTargetBitmap(
-                new PixelSize((int)Math.Ceiling(View.Bounds.Width * scale), (int)Math.Ceiling(View.Bounds.Height * scale)),
-                new Vector(96 * scale, 96 * scale));
-            picture.Render(View);
+            var png = ViewPng();
             await using var stream = await file.OpenWriteAsync();
-            picture.Save(stream, PngBitmapEncoderOptions.Default);
+            await stream.WriteAsync(png);
             Info.Text = $"Saved {file.Name}.";
         }
         catch (Exception ex) // such as a read-only folder
         {
             Info.Text = $"Could not save the image: {ex.Message}";
         }
+    }
+
+    private byte[] ViewPng()
+    {
+        var scale = RenderScaling;
+        using var picture = new RenderTargetBitmap(
+            new PixelSize((int)Math.Ceiling(View.Bounds.Width * scale), (int)Math.Ceiling(View.Bounds.Height * scale)),
+            new Vector(96 * scale, 96 * scale));
+        picture.Render(View);
+        using var memory = new MemoryStream();
+        picture.Save(memory, PngBitmapEncoderOptions.Default);
+        return memory.ToArray();
     }
 
     private void OnMeasure(object? sender, RoutedEventArgs e) => View.Measuring = MeasureButton.IsChecked == true;

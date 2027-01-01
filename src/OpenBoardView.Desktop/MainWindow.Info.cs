@@ -48,6 +48,8 @@ public partial class MainWindow
 
         if (board.Traces.Count > 0 || board.Vias.Count > 0 || board.Areas.Count > 0) InfoContent.Children.Add(CopperControls(board));
 
+        if (_tab?.Comparison is { } comparison) InfoContent.Children.Add(ComparisonPanel(comparison));
+
         var parts = View.SelectedParts;
         // A test pad belongs to no part, so the net is shown on its own.
         if (View.SelectedNet is { } net) InfoContent.Children.Add(NetInfo(board, net));

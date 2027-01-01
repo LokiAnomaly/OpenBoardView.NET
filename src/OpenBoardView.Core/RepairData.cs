@@ -37,6 +37,35 @@ public sealed class RepairData
         else Marks[part] = mark;
     }
 
+    /// <summary>The readings alone: check marks belong to one unit, not to every board of the model.</summary>
+    public string ExportReadings() => JsonSerializer.Serialize(new RepairData { Readings = Readings }, Options);
+
+    public static RepairData Parse(string text) => Usable(text)
+        ? JsonSerializer.Deserialize<RepairData>(text, Options)!
+        : throw new IOException("Not a readings file.");
+
+    /// <summary>Fills in empty values only, so that one's own measurements are never replaced.</summary>
+    /// <returns>Values added, values that differ and were kept, and nets this board does not have.</returns>
+    public (int Added, int Kept, int Unknown) Import(RepairData other, Func<string, bool> netExists)
+    {
+        int added = 0, kept = 0, unknown = 0;
+        string Take(string mine, string? theirs)
+        {
+            if (string.IsNullOrEmpty(theirs)) return mine;
+            if (mine.Length == 0) { added++; return theirs; }
+            if (mine != theirs) kept++;
+            return mine;
+        }
+        foreach (var (net, theirs) in other.Readings)
+        {
+            if (!netExists(net)) { unknown++; continue; }
+            var mine = Reading(net);
+            SetReading(net, new(Take(mine.Diode, theirs?.Diode), Take(mine.Voltage, theirs?.Voltage),
+                Take(mine.Resistance, theirs?.Resistance)));
+        }
+        return (added, kept, unknown);
+    }
+
     /// <summary>Throws when a file is there but cannot be read, so that it is not saved over.</summary>
     public static RepairData Load(string boardPath)
     {

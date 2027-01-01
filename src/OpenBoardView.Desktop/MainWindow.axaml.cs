@@ -76,6 +76,7 @@ public partial class MainWindow : Window
         StopListening();
         if (_smokeTest) return;
         SaveRepair();
+        KeepTabs();
         if (WindowState == WindowState.Normal)
             (_settings.WindowWidth, _settings.WindowHeight) = (ClientSize.Width, ClientSize.Height);
         if (InfoPanel.IsVisible) _settings.InfoPanelWidth = BoardArea.ColumnDefinitions[2].Width.Value;
@@ -86,6 +87,7 @@ public partial class MainWindow : Window
     {
         base.OnOpened(e);
         UpdateBackdrop(IsActive);
+        if (!_smokeTest) RestoreTabs();
         var loaded = _startFile is not null && LoadBoard(_startFile);
         if (!_smokeTest) ListenForSearches();
         if (!_smokeTest) return;
@@ -135,7 +137,7 @@ public partial class MainWindow : Window
         Classes.Set("solid", mica && !active);
     }
 
-    private bool LoadBoard(string path)
+    private bool LoadBoard(string path, bool remember = true)
     {
         try
         {
@@ -149,7 +151,7 @@ public partial class MainWindow : Window
                 _tabs.Add(tab);
             }
             ShowTab(tab);
-            if (!_smokeTest) Remember(path);
+            if (remember && !_smokeTest) Remember(path);
             return true;
         }
         catch (Exception ex) // a damaged file must not close the program

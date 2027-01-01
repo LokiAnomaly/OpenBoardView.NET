@@ -50,8 +50,25 @@ public partial class BoardView
     private static readonly IPen SuspectPen = new Pen(Brushes.Orange, 2);
     private static readonly IPen ReplacedPen = new Pen(Brushes.DeepSkyBlue, 2);
 
+    private IReadOnlyDictionary<string, DiffKind> _differences = new Dictionary<string, DiffKind>();
+    public IReadOnlyDictionary<string, DiffKind> Differences
+    {
+        get => _differences;
+        set { _differences = value; InvalidateVisual(); }
+    }
+
+    private static readonly IPen AddedPen = new Pen(Brushes.Lime, 2, DashStyle.Dash);
+    private static readonly IPen RemovedPen = new Pen(Brushes.Red, 2, DashStyle.Dash);
+    private static readonly IPen ReconnectedPen = new Pen(Brushes.Yellow, 2, DashStyle.Dash);
+
     private void DrawMarks(DrawingContext context)
     {
+        foreach (var (name, kind) in _differences)
+        {
+            if (_board!.FindComponent(name) is not { } part || !_view.Shows(part.Part.Side)) continue;
+            var pen = kind == DiffKind.Added ? AddedPen : kind == DiffKind.Removed ? RemovedPen : ReconnectedPen;
+            context.DrawRectangle(null, pen, ScreenBox(part).Inflate(6));
+        }
         foreach (var (name, mark) in _marks)
         {
             if (_board!.FindComponent(name) is not { } part || !_view.Shows(part.Part.Side)) continue;

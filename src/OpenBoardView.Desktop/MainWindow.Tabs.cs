@@ -13,10 +13,29 @@ public partial class MainWindow
         public required Board Board { get; init; }
         public required string Warnings { get; init; }
         public BoardView.State? State { get; set; }
+        public Comparison? Comparison { get; set; }
     }
 
     private readonly List<BoardTab> _tabs = [];
     private BoardTab? _tab;
+
+    private void KeepTabs()
+    {
+        _settings.OpenTabs = _settings.ReopenTabs ? _tabs.Select(t => t.Path).ToList() : [];
+        _settings.ActiveTab = _settings.ReopenTabs ? _tab?.Path : null;
+    }
+
+    /// <summary>Opens the boards that were open last time. A file given at startup is shown instead of the last one.</summary>
+    private void RestoreTabs()
+    {
+        if (!_settings.ReopenTabs) return;
+        var active = _settings.ActiveTab;
+        var failed = new List<string>();
+        foreach (var path in _settings.OpenTabs.ToList())
+            if (!LoadBoard(path, remember: false)) failed.Add(Info.Text ?? path);
+        if (_tabs.FirstOrDefault(t => t.Path == active) is { } last && last != _tab) ShowTab(last);
+        if (failed.Count > 0) Info.Text = string.Join(" ", failed);
+    }
 
     private void ShowTab(BoardTab tab)
     {
@@ -24,6 +43,7 @@ public partial class MainWindow
         _tab = tab;
         var board = tab.Board;
         View.Board = board;
+        View.Differences = tab.Comparison is { } c ? c.Diff.Outlines(c.IsNewer) : new Dictionary<string, DiffKind>();
         if (tab.State is { } state) View.RestoreState(state);
         Title = $"{Path.GetFileName(tab.Path)} - OpenBoardView";
         Status.Text = $"{board.Components.Count(c => !c.IsTestPads)} parts\n{board.Pins.Count} pins";

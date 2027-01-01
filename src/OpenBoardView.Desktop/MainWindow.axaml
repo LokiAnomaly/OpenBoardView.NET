@@ -98,6 +98,7 @@
               <ToggleButton Name="MeasureButton" Content="Measure" Click="OnMeasure" Focusable="False" Margin="0,0,4,0"
                             ToolTip.Tip="Click two points to get the distance (N)"/>
               <Button Content="Save image" Click="OnSaveImage" ToolTip.Tip="Save this view as a PNG (Ctrl+S)"/>
+              <Button Name="ToolsButton" Content="Tools ▾" Click="OnTools" ToolTip.Tip="Readings, repair report and comparison"/>
               <Button Content="View ▾" ToolTip.Tip="Choose what is shown">
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedLeft">

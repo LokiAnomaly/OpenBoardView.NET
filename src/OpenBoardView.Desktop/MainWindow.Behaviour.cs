@@ -47,6 +47,15 @@ public partial class MainWindow
         };
         Row("Font", font);
         ShowRepairOptions();
+        Heading("Startup");
+        var reopen = new CheckBox { Content = "Reopen tabs on startup", IsChecked = _settings.ReopenTabs };
+        reopen.IsCheckedChanged += (_, _) =>
+        {
+            _settings.ReopenTabs = reopen.IsChecked == true;
+            KeepTabs();
+            if (SaveSettings() is { } error) Info.Text = error;
+        };
+        BehaviourPanel.Children.Add(reopen);
         ApplyBehaviour();
     }
 

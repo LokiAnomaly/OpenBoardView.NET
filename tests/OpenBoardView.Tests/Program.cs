@@ -483,6 +483,22 @@ Check("a distance is given in mm and mil", Distance.Between(0, 0, 300, 400) == "
     Check("a saved view is not changed by the copy", !original.BottomSide && copy.BottomSide);
 }
 {
+    var mine = new RepairData();
+    mine.SetReading("A", new("0.4", "", ""));
+    var theirs = new RepairData();
+    theirs.SetReading("A", new("0.5", "3.3", ""));
+    theirs.SetReading("B", new("1", "", ""));
+    theirs.SetMark("U1", PartMark.Replaced);
+    var shared = RepairData.Parse(theirs.ExportReadings());
+    Check("exported readings carry no marks", shared.Marks.Count == 0 && shared.Readings.Count == 2);
+    Check("importing keeps one's own values", mine.Import(shared, n => n == "A") == (1, 1, 1)
+        && mine.Reading("A") == new NetReading("0.4", "3.3", ""));
+    theirs.SetReading("<x>", new("1", "", ""));
+    var page = RepairReport.Html("a&b.brd", new DateTime(2027, 1, 1), [1, 2], theirs, []);
+    Check("the report escapes names and lists replaced parts",
+        page.Contains("a&amp;b.brd") && page.Contains("&lt;x&gt;") && page.Contains("<td>U1</td><td>Replaced</td>"));
+}
+{
     var tuning = new Tuning();
     var count = tuning.Import(new Dictionary<string, string>
     {

@@ -25,6 +25,9 @@ public sealed class Settings
     public bool PanelMarks { get; set; } = true;
     public bool ListReadings { get; set; } = true;
     public bool ListMarks { get; set; } = true;
+    public bool ReopenTabs { get; set; }
+    public List<string> OpenTabs { get; set; } = [];
+    public string? ActiveTab { get; set; }
     public double InfoPanelWidth { get; set; } = 300;
     public bool ZoomOnNet { get; set; } = true;
     public bool PartsOnNet { get; set; } = true;
