@@ -65,6 +65,7 @@
       <DockPanel Name="BoardPage">
         <Border DockPanel.Dock="Top" Classes="card" Padding="12,8">
           <StackPanel Spacing="8">
+            <WrapPanel Name="TabBar" IsVisible="False"/>
             <DockPanel>
               <Button Content="Open…" Click="OnOpen" Margin="0,0,8,0"/>
               <Button Name="RecentButton" Content="Recent" Margin="0,0,8,0"/>
@@ -94,6 +95,9 @@
                             Margin="0" ToolTip.Tip="Show the top side"/>
               <ToggleButton Name="BottomSideButton" Content="Bottom" Click="OnBottomSide" Focusable="False"
                             Margin="0,0,16,0" ToolTip.Tip="Show the bottom side"/>
+              <ToggleButton Name="MeasureButton" Content="Measure" Click="OnMeasure" Focusable="False" Margin="0,0,4,0"
+                            ToolTip.Tip="Click two points to get the distance (N)"/>
+              <Button Content="Save image" Click="OnSaveImage" ToolTip.Tip="Save this view as a PNG (Ctrl+S)"/>
               <Button Content="View ▾" ToolTip.Tip="Choose what is shown">
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedLeft">

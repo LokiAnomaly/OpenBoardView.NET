@@ -8,10 +8,21 @@ public partial class BoardView
 {
     private sealed record Selection(Component[] Parts, string[] Found, string? Net, Pin? Pin, string? CopperNet);
 
-    private readonly History<Selection> _history = new((a, b) => a.Net == b.Net && a.Pin == b.Pin
+    private History<Selection> _history = NewHistory();
+
+    private static History<Selection> NewHistory() => new((a, b) => a.Net == b.Net && a.Pin == b.Pin
         && a.Parts.SequenceEqual(b.Parts) && a.Found.SequenceEqual(b.Found));
 
     private Selection Current() => new([.. _parts], [.. _found], _net, _pin, _copperNet);
+
+    private void Apply(Selection to)
+    {
+        _parts.Clear();
+        _parts.AddRange(to.Parts);
+        _found.Clear();
+        _found.UnionWith(to.Found);
+        (_net, _pin, _copperNet) = (to.Net, to.Pin, to.CopperNet);
+    }
 
     public void Back() => Step(-1);
     public void Forward() => Step(1);
@@ -19,11 +30,7 @@ public partial class BoardView
     private void Step(int step)
     {
         if (_board is null || !_history.TryMove(step, out var to)) return;
-        _parts.Clear();
-        _parts.AddRange(to.Parts);
-        _found.Clear();
-        _found.UnionWith(to.Found);
-        (_net, _pin, _copperNet) = (to.Net, to.Pin, to.CopperNet);
+        Apply(to);
 
         // Bring what was selected back into view: the pin's part, else the last part, else the net.
         var part = _pin is not null ? _board.ComponentOf(_pin) : _parts.Count > 0 ? _parts[^1] : null;

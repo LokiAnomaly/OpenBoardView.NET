@@ -109,7 +109,7 @@ public sealed partial class BoardView : Control
         set { _showImages = value; InvalidateVisual(); }
     }
 
-    private readonly ViewTransform _view = new();
+    private ViewTransform _view = new();
     /// <summary>Highlighted parts, the latest last.</summary>
     private readonly List<Component> _parts = [];
     private readonly Dictionary<(string Text, IBrush Brush), FormattedText> _labels = [];
@@ -210,8 +210,9 @@ public sealed partial class BoardView : Control
                 (value, null, null, null, null, null, [], true, false);
             if (value is { ShowAllLayers: true })
                 for (var i = 0; i < value.Layers.Count; i++) _chosen[i] = true;
-            _history.Clear();
+            _history = NewHistory();
             _history.Add(Current());
+            (_from, _to) = (null, null);
             SelectionChanged?.Invoke();
             InvalidateVisual();
         }
@@ -439,6 +440,7 @@ public sealed partial class BoardView : Control
             if (_view.Shows(part.Part.Side)) DrawLabel(context, part);
         if (_showNotes) DrawNotes(context);
         DrawHover(context, area);
+        DrawMeasure(context);
         HasDrawn = true;
     }
 
@@ -805,6 +807,7 @@ public sealed partial class BoardView : Control
         base.OnPointerMoved(e);
         var at = e.GetPosition(this);
         _pointer = at;
+        if (_measuring && _from is not null && _to is null) InvalidateVisual();
         CursorMoved?.Invoke(_board is null ? null : _view.ToBoard(at.X, at.Y));
         if (e.Pointer.Captured != this)
         {
@@ -858,6 +861,11 @@ public sealed partial class BoardView : Control
     private void Select(Point at, bool add)
     {
         if (_board is null) return;
+        if (_measuring)
+        {
+            AddMeasurePoint(at);
+            return;
+        }
         if (NoteAt(at) is not null)
         {
             RequestNote(at);

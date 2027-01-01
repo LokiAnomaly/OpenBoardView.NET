@@ -475,6 +475,13 @@ for (var turns = 0; turns < 4; turns++)
     Check("a damaged repair file is not taken as empty", refused);
     File.Delete(RepairData.PathFor(repairBoard));
 }
+Check("a distance is given in mm and mil", Distance.Between(0, 0, 300, 400) == "12.70 mm / 500 mil");
+{
+    var original = new ViewTransform();
+    var copy = original.Clone();
+    copy.Flip();
+    Check("a saved view is not changed by the copy", !original.BottomSide && copy.BottomSide);
+}
 {
     var tuning = new Tuning();
     var count = tuning.Import(new Dictionary<string, string>

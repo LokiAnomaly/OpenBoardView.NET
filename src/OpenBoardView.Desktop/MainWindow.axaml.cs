@@ -139,22 +139,16 @@ public partial class MainWindow : Window
     {
         try
         {
-            var file = BoardLoader.Load(path, FzReader.ParseKey(_settings.FzKey), FzReader.ParseKey(_settings.CaeKey),
-                XzzReader.ParseKey(_settings.XzzKey));
-            View.Board = new Board(file);
-            Title = $"{Path.GetFileName(path)} - OpenBoardView";
-            Status.Text = $"{View.Board.Components.Count(c => !c.IsTestPads)} parts\n{file.Pins.Count} pins";
-            Info.Text = string.Join(" ", file.Warnings);
-            LoadRepair(Path.GetFullPath(path));
-            FillParts();
-            FillNets();
-            Search.ItemsSource = View.Board.PartList().Select(p => p.Name)
-                .Concat(View.Board.NetList().Select(n => n.Key)).Distinct().ToList();
-            OnCancelNote(this, new RoutedEventArgs());
-            CloseSearch();
-            _notes = new AnnotationStore(Path.GetFullPath(path));
-            ChangeNotes(_ => { });
-            LoadBoardFiles(path);
+            path = Path.GetFullPath(path);
+            var tab = _tabs.FirstOrDefault(t => t.Path == path);
+            if (tab is null)
+            {
+                var file = BoardLoader.Load(path, FzReader.ParseKey(_settings.FzKey), FzReader.ParseKey(_settings.CaeKey),
+                    XzzReader.ParseKey(_settings.XzzKey));
+                tab = new BoardTab { Path = path, Board = new Board(file), Warnings = string.Join(" ", file.Warnings) };
+                _tabs.Add(tab);
+            }
+            ShowTab(tab);
             if (!_smokeTest) Remember(path);
             return true;
         }
@@ -211,6 +205,13 @@ public partial class MainWindow : Window
             switch (action)
             {
                 case "Back": View.Back(); break;
+                case "Measure":
+                    MeasureButton.IsChecked = MeasureButton.IsChecked != true;
+                    OnMeasure(this, new RoutedEventArgs());
+                    break;
+                case "SaveImage": OnSaveImage(this, new RoutedEventArgs()); break;
+                case "NextTab": NextTab(); break;
+                case "CloseTab": if (_tab is not null) CloseTab(_tab); break;
                 case "Forward": View.Forward(); break;
                 case "Flip": View.Flip(shift); break;
                 case "Mirror": View.Mirror(); break;
@@ -229,6 +230,7 @@ public partial class MainWindow : Window
                 case "NetList": Nav.SelectedIndex = 2; break;
                 case "PdfSearch": OnPdfSearch(this, new RoutedEventArgs()); break;
                 case "Clear":
+                    View.ClearMeasure();
                     View.ClearSelection();
                     CloseSearch();
                     OnCancelNote(this, new RoutedEventArgs());

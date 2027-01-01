@@ -19,6 +19,8 @@ public sealed class ViewTransform
 
     public void Mirror() => Mirrored = !Mirrored;
 
+    public ViewTransform Clone() => (ViewTransform)MemberwiseClone();
+
     public void Resize(double width, double height) => (Width, Height) = (width, height);
 
     public void Fit(Bounds b)
