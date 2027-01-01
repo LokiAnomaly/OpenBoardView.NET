@@ -120,7 +120,7 @@ public partial class MainWindow
     private StackPanel ReadingBoxes(string net)
     {
         var stack = new StackPanel { Spacing = 4 };
-        stack.Children.Add(new TextBlock { Text = "Reference readings", FontSize = 12 });
+        stack.Children.Add(new TextBlock { Text = "Readings: reference | now", FontSize = 12 });
         void Add(string label, Func<NetReading, string> get, Func<NetReading, string, NetReading> change)
         {
             var box = new TextBox { Text = get(_repair.Reading(net)), PlaceholderText = label, IsEnabled = _repairBoard is not null };
@@ -148,7 +148,28 @@ public partial class MainWindow
                 _focusReading = null;
                 box.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => box.Focus());
             }
-            stack.Children.Add(box);
+            var now = new TextBox { Text = get(_repair.Now(net)), PlaceholderText = "Now", IsEnabled = _repairBoard is not null };
+            ToolTip.SetTip(now, $"{label}: what your meter shows now");
+            var warning = new TextBlock { Text = $"{label} differs from the reference", FontSize = 12, Foreground = Avalonia.Media.Brushes.OrangeRed };
+            void Check() => warning.IsVisible = RepairData.Differs(box.Text?.Trim() ?? "", now.Text?.Trim() ?? "");
+            box.TextChanged += (_, _) => Check();
+            now.TextChanged += (_, _) =>
+            {
+                var before = _repair.Now(net);
+                var after = change(before, now.Text?.Trim() ?? "");
+                if (after != before)
+                {
+                    _repair.SetNow(net, after);
+                    _repairChanged = true;
+                }
+                Check();
+            };
+            now.LostFocus += (_, _) => SaveRepair();
+            now.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; SaveRepair(); } };
+            Check();
+            Grid.SetColumn(now, 1);
+            stack.Children.Add(new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 4, Children = { box, now } });
+            stack.Children.Add(warning);
         }
         Add("Diode mode", r => r.Diode, (r, v) => r with { Diode = v });
         Add("Voltage", r => r.Voltage, (r, v) => r with { Voltage = v });

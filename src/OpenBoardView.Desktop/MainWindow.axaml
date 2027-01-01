@@ -206,6 +206,10 @@
       <DockPanel Name="NetsPage" IsVisible="False">
         <TextBlock DockPanel.Dock="Top" Classes="title" Text="Nets"/>
         <TextBox Name="NetsFilter" DockPanel.Dock="Top" PlaceholderText="Filter nets" Margin="0,0,0,8"/>
+        <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+          <Button Name="ShowRailsButton" DockPanel.Dock="Right" Content="Show on board" Click="OnShowRails" Margin="8,0,0,0" IsEnabled="False"/>
+          <ComboBox Name="VoltageBox" HorizontalAlignment="Stretch" SelectionChanged="OnVoltage"/>
+        </DockPanel>
         <TextBlock Name="NetsCount" DockPanel.Dock="Bottom" Classes="note" Margin="0,8,0,0"/>
         <Border Classes="card" Padding="4" Margin="0">
           <ListBox Name="NetsList" Background="Transparent"/>

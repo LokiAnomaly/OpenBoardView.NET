@@ -166,7 +166,7 @@ public partial class MainWindow : Window
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Open a board file",
-            FileTypeFilter = [new FilePickerFileType("Board files") { Patterns = ["*.brd", "*.brd2", "*.cad", "*.fz", "*.cae", "*.bdv", "*.bvr", "*.bvr3", "*.cst", "*.asc", "*.bom", "*.pcb", "*.pcbdoc", "*.tvw", "*.kicad_pcb", "*.bv"] }, FilePickerFileTypes.All],
+            FileTypeFilter = [new FilePickerFileType("Board files") { Patterns = ["*.zip", "*.brd", "*.brd2", "*.cad", "*.fz", "*.cae", "*.bdv", "*.bvr", "*.bvr3", "*.cst", "*.asc", "*.bom", "*.pcb", "*.pcbdoc", "*.tvw", "*.kicad_pcb", "*.bv"] }, FilePickerFileTypes.All],
         });
         if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) LoadBoard(path);
     }
@@ -284,9 +284,43 @@ public partial class MainWindow : Window
 
     private void FillNets()
     {
-        var nets = View.Board?.NetList(NetsFilter.Text?.Trim() ?? "") ?? [];
+        FillVoltages();
+        var nets = (View.Board?.NetList(NetsFilter.Text?.Trim() ?? "") ?? [])
+            .Where(n => SelectedVoltage is not { } v || RailVoltage.Of(n.Key) == v).ToList();
+        ShowRailsButton.IsEnabled = SelectedVoltage is not null && nets.Count > 0;
         NetsList.ItemsSource = nets.Select(n => new Entry(n.Key, $"{n.Key}    {Pins(n.Count())}{ReadingText(n.Key)}")).ToList();
         NetsCount.Text = View.Board is null ? "Open a board file first." : $"{nets.Count} nets";
+    }
+
+    private Board? _voltagesOf;
+    private List<double> _voltages = [];
+    private bool _fillingVoltages;
+
+    private double? SelectedVoltage => VoltageBox.SelectedIndex > 0 ? _voltages[VoltageBox.SelectedIndex - 1] : null;
+
+    private void FillVoltages()
+    {
+        if (VoltageBox.ItemsSource is not null && _voltagesOf == View.Board) return;
+        _voltagesOf = View.Board;
+        _voltages = (_voltagesOf?.NetList("") ?? []).Select(n => RailVoltage.Of(n.Key)).OfType<double>()
+            .Distinct().Order().ToList();
+        _fillingVoltages = true;
+        VoltageBox.ItemsSource = _voltages.Select(v => FormattableString.Invariant($"{v} V")).Prepend("All voltages").ToList();
+        VoltageBox.SelectedIndex = 0;
+        _fillingVoltages = false;
+    }
+
+    private void OnVoltage(object? sender, SelectionChangedEventArgs e)
+    {
+        if (!_fillingVoltages) FillNets();
+    }
+
+    private void OnShowRails(object? sender, RoutedEventArgs e)
+    {
+        if (NetsList.ItemsSource is not IEnumerable<Entry> entries) return;
+        var names = entries.Select(n => n.Name).ToList();
+        Nav.SelectedIndex = 0;
+        View.ShowFound([], names);
     }
 
     private void ShowPart()

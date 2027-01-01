@@ -609,4 +609,22 @@ Check("long lists keep a useful height without room", SpaceShare.Split(100, [500
         UpdateCheck.Parse("""{"tag_name":"1.0.0","html_url":"https://example.com/"}""").Url == UpdateCheck.ReleasesPage);
 }
 
+{
+    Check("rail voltages from names", RailVoltage.Of("+3V3") == 3.3 && RailVoltage.Of("PP1V05_S0") == 1.05 &&
+        RailVoltage.Of("+12V") == 12 && RailVoltage.Of("VCC1.8V") == 1.8 && RailVoltage.Of("+5VSB") == 5);
+    Check("signals and other names have no voltage", RailVoltage.Of("+3V3_EN") is null && RailVoltage.Of("GND") is null &&
+        RailVoltage.Of("PCIE_RX1") is null);
+    Check("readings are compared", !RepairData.Differs("0.450", "0,47") && RepairData.Differs("0.450", "0.02") &&
+        !RepairData.Differs("4.7k", "4700") && RepairData.Differs("OL", "0.3") && !RepairData.Differs("3.3V", ""));
+    var data = new RepairData();
+    data.SetNow("A", new("0.1"));
+    Check("today's readings are not exported", !data.ExportReadings().Contains("0.1"));
+
+    var zip = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".zip");
+    using (var archive = System.IO.Compression.ZipFile.Open(zip, System.IO.Compression.ZipArchiveMode.Create))
+        System.IO.Compression.ZipFileExtensions.CreateEntryFromFile(archive, Path.Combine(samples, "demo.brd2"), "a/demo.brd2");
+    Check("board inside a zip", BoardLoader.Load(zip).Pins.Count == BoardLoader.Load(Path.Combine(samples, "demo.brd2")).Pins.Count);
+    File.Delete(zip);
+}
+
 return failed == 0 ? 0 : 1;

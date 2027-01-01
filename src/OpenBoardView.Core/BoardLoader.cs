@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using OpenBoardView.Core.Formats;
 
 namespace OpenBoardView.Core;
@@ -9,7 +10,43 @@ public static class BoardLoader
         bool Is(string extension) => Path.GetExtension(path).Equals(extension, StringComparison.OrdinalIgnoreCase);
 
         if (Is(".asc") || Is(".bom")) return AscReader.Read(path);
-        var data = File.ReadAllBytes(path);
+        if (Is(".zip")) return ReadZip(path, fzKey, caeKey, xzzKey);
+        return Parse(path, File.ReadAllBytes(path), fzKey, caeKey, xzzKey);
+    }
+
+    private static readonly string[] InZip =
+        [".brd", ".brd2", ".cad", ".fz", ".cae", ".bdv", ".bvr", ".bvr3", ".cst", ".pcb", ".pcbdoc", ".tvw", ".kicad_pcb", ".bv"];
+
+    /// <summary>Opens the first board in a zip that can be read, without unpacking it to disk.</summary>
+    private static BoardFile ReadZip(string path, uint[]? fzKey, uint[]? caeKey, ulong xzzKey)
+    {
+        const long limit = 256 * 1024 * 1024;
+        using var zip = ZipFile.OpenRead(path);
+        var boards = zip.Entries
+            .Where(e => InZip.Contains(Path.GetExtension(e.Name), StringComparer.OrdinalIgnoreCase))
+            .OrderBy(e => e.FullName, StringComparer.OrdinalIgnoreCase).ToList();
+        Exception? first = null;
+        foreach (var entry in boards)
+        {
+            try
+            {
+                if (entry.Length > limit) throw new InvalidDataException($"{entry.Name} is too large.");
+                using var stream = entry.Open();
+                using var bytes = new MemoryStream();
+                stream.CopyTo(bytes);
+                var file = Parse(entry.Name, bytes.ToArray(), fzKey, caeKey, xzzKey);
+                if (boards.Count > 1)
+                    file.Warnings.Add($"The zip holds {boards.Count} board files; showing {entry.FullName}.");
+                return file;
+            }
+            catch (Exception e) { first ??= e; }
+        }
+        throw new InvalidDataException(first?.Message ?? "No supported board file in the zip.");
+    }
+
+    private static BoardFile Parse(string name, byte[] data, uint[]? fzKey, uint[]? caeKey, ulong xzzKey)
+    {
+        bool Is(string extension) => Path.GetExtension(name).Equals(extension, StringComparison.OrdinalIgnoreCase);
         // These can only be told apart by their extension.
         if (Is(".fz")) return FzReader.Read(data, fzKey);
         if (Is(".cae")) return FzReader.Read(data, caeKey, cae: true);
