@@ -27,7 +27,7 @@ public partial class MainWindow
                 new Vector(96 * scale, 96 * scale));
             picture.Render(View);
             await using var stream = await file.OpenWriteAsync();
-            picture.Save(stream);
+            picture.Save(stream, PngBitmapEncoderOptions.Default);
             Info.Text = $"Saved {file.Name}.";
         }
         catch (Exception ex) // such as a read-only folder
