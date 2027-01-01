@@ -85,6 +85,10 @@
               <Button Content="+" Click="OnZoomIn" ToolTip.Tip="Zoom in"/>
               <Button Content="⟲" Click="OnRotateBack" ToolTip.Tip="Rotate anticlockwise"/>
               <Button Content="⟳" Click="OnRotate" ToolTip.Tip="Rotate clockwise"/>
+              <ToggleButton Name="TopSideButton" Content="Top" Click="OnTopSide" IsChecked="True" Focusable="False"
+                            Margin="8,0,0,0" ToolTip.Tip="Show the top side"/>
+              <ToggleButton Name="BottomSideButton" Content="Bottom" Click="OnBottomSide" Focusable="False"
+                            Margin="0,0,8,0" ToolTip.Tip="Show the bottom side"/>
               <Button Content="Flip" Click="OnFlip"/>
               <Button Content="Mirror" Click="OnMirror"/>
               <Button Content="Fit" Click="OnFit" Margin="0,0,16,0"/>

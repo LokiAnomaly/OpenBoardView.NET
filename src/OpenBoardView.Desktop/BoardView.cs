@@ -212,6 +212,18 @@ public sealed class BoardView : Control
         else _view.Flip();
         ForgetHover();
     }
+    public bool BottomSide => _view.BottomSide;
+
+    /// <summary>Raised whenever the side shown may have changed.</summary>
+    public event Action? SideChanged;
+
+    /// <summary>Turns the board to the given side, if it is not showing already.</summary>
+    public void ShowSide(Side side)
+    {
+        if (!_view.Shows(side)) _view.Flip();
+        ForgetHover();
+    }
+
     public void Rotate(int quarterTurns = 1) { _view.Rotate(quarterTurns); ForgetHover(); }
     public void Mirror() { _view.Mirror(); ForgetHover(); }
     public void Pan(double dx, double dy) { _view.Pan(dx, dy); ForgetHover(); }
@@ -230,6 +242,7 @@ public sealed class BoardView : Control
     {
         (_hoverPin, _hoverPart, _hoverNote) = (null, null, null);
         InvalidateVisual();
+        SideChanged?.Invoke();
     }
 
     /// <summary>Highlights a part, or failing that a net, and brings it into view.</summary>

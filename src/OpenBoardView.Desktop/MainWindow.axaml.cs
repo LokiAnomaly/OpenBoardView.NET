@@ -40,6 +40,7 @@ public partial class MainWindow : Window
         ShowSettings();
         View.NoteRequested += EditNote;
         View.SelectionChanged += ShowInfo;
+        View.SideChanged += ShowSideButtons;
         InfoContent.LayoutUpdated += (_, _) => FitPinLists();
         InfoScroll.SizeChanged += (_, _) => FitPinLists();
         BoardArea.SizeChanged += (_, _) => FitInfoPanel();
@@ -328,6 +329,14 @@ public partial class MainWindow : Window
     }
 
     private void OnFlip(object? sender, RoutedEventArgs e) => View.Flip();
+    private void OnTopSide(object? sender, RoutedEventArgs e) => View.ShowSide(Side.Top);
+    private void OnBottomSide(object? sender, RoutedEventArgs e) => View.ShowSide(Side.Bottom);
+
+    private void ShowSideButtons()
+    {
+        TopSideButton.IsChecked = !View.BottomSide;
+        BottomSideButton.IsChecked = View.BottomSide;
+    }
     private void OnRotate(object? sender, RoutedEventArgs e) => View.Rotate();
     private void OnMirror(object? sender, RoutedEventArgs e) => View.Mirror();
     private void OnFit(object? sender, RoutedEventArgs e) => View.Fit();
