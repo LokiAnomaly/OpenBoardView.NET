@@ -112,7 +112,7 @@ public partial class MainWindow
 
     private sealed record Comparison(BoardDiff Diff, string Other, bool IsNewer);
 
-    private Expander ComparisonPanel(Comparison comparison)
+    private StackPanel ComparisonPanel(Comparison comparison)
     {
         var (diff, other, isNewer) = comparison;
         var stack = new StackPanel { Spacing = 4 };
@@ -136,21 +136,31 @@ public partial class MainWindow
         List("Reconnected parts (yellow)", diff.ReconnectedParts, part);
         List("Added nets", diff.AddedNets, isNewer ? net : null);
         List("Removed nets", diff.RemovedNets, isNewer ? null : net);
-        var clear = new Button { Content = "Clear comparison" };
-        clear.Click += (_, _) =>
-        {
-            if (_tab is null) return;
-            _tab.Comparison = null;
-            View.Differences = new Dictionary<string, DiffKind>();
-            Avalonia.Threading.Dispatcher.UIThread.Post(ShowInfo);
-        };
-        stack.Children.Add(clear);
-        return new Expander
+        var changes = new Expander
         {
             Header = $"{(isNewer ? "Changes since" : "Changed in")} {other}",
             Content = stack,
             IsExpanded = true,
             HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
         };
+        // Above the lists, so that it is in reach without scrolling, also when they are folded away.
+        var close = new Button
+        {
+            Content = "✕ Close comparison",
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = Avalonia.Layout.HorizontalAlignment.Center,
+        };
+        close.Click += (_, _) => CloseComparison(comparison);
+        return new StackPanel { Spacing = 4, Children = { close, changes } };
+    }
+
+    /// <summary>Takes the outlines and the change lists off both boards of a comparison.</summary>
+    private void CloseComparison(Comparison comparison)
+    {
+        foreach (var tab in _tabs)
+            if (ReferenceEquals(tab.Comparison?.Diff, comparison.Diff)) tab.Comparison = null;
+        View.Differences = new Dictionary<string, DiffKind>();
+        // Posted, because showing the panel again removes the button that was clicked.
+        Avalonia.Threading.Dispatcher.UIThread.Post(ShowInfo);
     }
 }
