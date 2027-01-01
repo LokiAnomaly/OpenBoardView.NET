@@ -85,12 +85,8 @@ public partial class MainWindow
         };
 
         var stack = new StackPanel { Spacing = 4 };
-        stack.Children.Add(new TextBlock
-        {
-            Text = $"Net {net}    {Pins(pins.Count)}",
-            FontWeight = FontWeight.SemiBold,
-            TextWrapping = TextWrapping.Wrap,
-        });
+        stack.Children.Add(Copyable(net));
+        stack.Children.Add(new TextBlock { Text = $"Net, {Pins(pins.Count)}", FontSize = 12 });
         var frame = new Border { Child = list };
         frame.Classes.Add("pins");
         stack.Children.Add(frame);
@@ -131,20 +127,36 @@ public partial class MainWindow
         };
 
         var stack = new StackPanel { Spacing = 4 };
-        stack.Children.Add(new TextBlock
-        {
-            Text = $"{part.Name}    {Pins(part.Pins.Count)}",
-            FontWeight = FontWeight.SemiBold,
-            TextWrapping = TextWrapping.Wrap,
-        });
+        stack.Children.Add(Copyable(part.Name));
+        stack.Children.Add(new TextBlock { Text = Pins(part.Pins.Count), FontSize = 12 });
         if (part.Part.ManufacturerCode is { Length: > 0 } code)
-            stack.Children.Add(new TextBlock { Text = code, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
+            stack.Children.Add(new SelectableTextBlock { Text = code, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         stack.Children.Add(buttons);
         var frame = new Border { Child = list };
         frame.Classes.Add("pins");
         stack.Children.Add(frame);
         _pinLists.Add((list, pins.Count));
         return stack;
+    }
+
+    /// <summary>A name that can be selected with the mouse, then copied with Ctrl+C or the right-click menu.</summary>
+    private static SelectableTextBlock Copyable(string text)
+    {
+        var block = new SelectableTextBlock
+        {
+            Text = text,
+            FontWeight = FontWeight.SemiBold,
+            TextWrapping = TextWrapping.Wrap,
+        };
+        var copy = new MenuItem { Header = "Copy" };
+        copy.Click += (_, _) =>
+        {
+            // Without a selection the whole name is taken.
+            if (string.IsNullOrEmpty(block.SelectedText)) block.SelectAll();
+            block.Copy();
+        };
+        block.ContextFlyout = new MenuFlyout { Items = { copy } };
+        return block;
     }
 
     private async void Copy(Component part)

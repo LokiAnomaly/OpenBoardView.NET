@@ -30,8 +30,8 @@ public sealed class Board
             var pins = pinsByPart[i + 1].ToList();
             var points = pins.Count > 0 ? pins.Select(p => p.Position).ToList() : [part.P1, part.P2];
             var bounds = Bounds.Of(points);
-            var pad = file.HasPadSizes && pins.Count > 0 ? pins.Max(p => p.Radius) : 0;
-            var shape = PartShape.For(part.Name, pins.Select(p => p.Position).ToList(), bounds, pad);
+            var radii = file.HasPadSizes && pins.Count > 0 ? pins.Select(p => p.Radius).ToList() : null;
+            var shape = PartShape.For(part.Name, pins.Select(p => p.Position).ToList(), bounds, radii);
             // The pin size comes from the file where it has real ones, else from the kind of part.
             foreach (var pin in pins)
                 if (!file.HasPadSizes || pin.Radius <= 0) pin.Radius = shape.PinRadius;

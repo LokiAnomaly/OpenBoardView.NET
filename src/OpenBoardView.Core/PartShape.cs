@@ -26,20 +26,31 @@ public sealed record PartShape(
         (108, 112, 30), (64, 68, 25), (18, 22, 5), (28, 32, 10),
     ];
 
-    public static PartShape For(string name, IReadOnlyList<BoardPoint> pins, Bounds bounds, double padRadius = 0)
+    /// <param name="padRadii">The real pad radius of each pin, where the file has them.</param>
+    public static PartShape For(string name, IReadOnlyList<BoardPoint> pins, Bounds bounds,
+        IReadOnlyList<double>? padRadii = null)
     {
         var count = pins.Count;
         bool Starts(string letters) => name.Take(2).Any(letters.Contains);
 
         var distance = Math.Sqrt(bounds.Width * bounds.Width + bounds.Height * bounds.Height);
         var pinRadius = DefaultPinRadius;
-        var margin = Math.Max(BoxMargin, padRadius);
+        var margin = BoxMargin;
         if (count < 4 && name.Length > 0 && name[0] is not ('U' or 'Q'))
             foreach (var p in Passives)
-                if (distance > p.From && distance < p.To) { pinRadius = p.Radius; margin = Math.Max(p.Radius, padRadius); break; }
+                if (distance > p.From && distance < p.To) { pinRadius = p.Radius; margin = p.Radius; break; }
 
+        // Each pin needs room for its own pad only: one large pad in the middle must not widen every side.
+        double Margin(int pin) => Math.Max(margin, padRadii?[pin] ?? 0);
         double left = bounds.Left - margin, right = bounds.Right + margin;
         double bottom = bounds.Bottom - margin, top = bounds.Top + margin;
+        for (var i = 0; i < count; i++)
+        {
+            left = Math.Min(left, pins[i].X - Margin(i));
+            right = Math.Max(right, pins[i].X + Margin(i));
+            bottom = Math.Min(bottom, pins[i].Y - Margin(i));
+            top = Math.Max(top, pins[i].Y + Margin(i));
+        }
         PointD[] box = [new(left, bottom), new(right, bottom), new(right, top), new(left, top)];
         var all = pins.Select(p => new PointD(p.X, p.Y)).ToArray();
 
@@ -50,25 +61,26 @@ public sealed record PartShape(
         {
             PointD a = all[0], b = all[1];
             var angle = Math.Atan2(b.Y - a.Y, b.X - a.X);
-            double across = margin, along = margin;
+            double acrossA = Margin(0), acrossB = Margin(1), along = Math.Max(acrossA, acrossB);
             (PointD, double)? circle = null;
-            if (Starts("L") && distance > 50)
+            // The sizes of inductor and capacitor bodies are guesses, for files that do not give pad sizes.
+            if (padRadii is null && Starts("L") && distance > 50)
             {
                 pinRadius = 15;
-                across = Math.Max(15, padRadius);
+                (acrossA, acrossB) = (15, 15);
                 along = distance / 2;
             }
-            else if (Starts("C") && distance > 90)
+            else if (padRadii is null && Starts("C") && distance > 90)
             {
                 pinRadius = 15;
-                across = Math.Max(15, padRadius);
+                (acrossA, acrossB) = (15, 15);
                 along = distance / 4;
                 circle = (new((a.X + b.X) / 2, (a.Y + b.Y) / 2), distance / 3);
             }
             PointD[] corners =
             [
-                Rotate(new(a.X - across, a.Y - along), a, angle), Rotate(new(a.X - across, a.Y + along), a, angle),
-                Rotate(new(b.X + across, b.Y + along), b, angle), Rotate(new(b.X + across, b.Y - along), b, angle),
+                Rotate(new(a.X - acrossA, a.Y - along), a, angle), Rotate(new(a.X - acrossA, a.Y + along), a, angle),
+                Rotate(new(b.X + acrossB, b.Y + along), b, angle), Rotate(new(b.X + acrossB, b.Y - along), b, angle),
             ];
             return new(corners, [], pinRadius, circle);
         }
@@ -81,7 +93,7 @@ public sealed record PartShape(
             {
                 // Tilt the box only when that is clearly tighter. Parts with pins scattered over the
                 // board would otherwise be drawn as large slanted shapes across everything else.
-                var tilted = SmallestRectangle(hull, margin);
+                var tilted = SmallestRectangle(hull, all, Margin);
                 if (Area(tilted) < 0.8 * Area(box)) return new(tilted, [], pinRadius, null);
             }
         }
@@ -123,7 +135,7 @@ public sealed record PartShape(
         (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
 
     /// <summary>The rectangle of least area shares a side with the hull, so try each side.</summary>
-    private static PointD[] SmallestRectangle(List<PointD> hull, double margin)
+    private static PointD[] SmallestRectangle(List<PointD> hull, PointD[] pins, Func<int, double> margin)
     {
         var best = double.MaxValue;
         PointD[] result = [];
@@ -137,7 +149,13 @@ public sealed record PartShape(
             var area = (r - l) * (t - b);
             if (area >= best) continue;
             best = area;
-            l -= margin; r += margin; b -= margin; t += margin;
+            for (var j = 0; j < pins.Length; j++)
+            {
+                var pin = Rotate(pins[j], zero, -angle);
+                var room = margin(j);
+                l = Math.Min(l, pin.X - room); r = Math.Max(r, pin.X + room);
+                b = Math.Min(b, pin.Y - room); t = Math.Max(t, pin.Y + room);
+            }
             result = [Rotate(new(l, b), zero, angle), Rotate(new(r, b), zero, angle),
                       Rotate(new(r, t), zero, angle), Rotate(new(l, t), zero, angle)];
         }

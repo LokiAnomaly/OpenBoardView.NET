@@ -274,6 +274,24 @@ Check("local paths and the board's own share are allowed",
         new Board(sensed).NetPins("sense").Select(p => p.Label).SequenceEqual(["R2.1", "R10.1", "Test pad (top)"]));
 }
 
+{
+    // Pins 150 mil apart around one large pad in the middle.
+    List<BoardPoint> around = [new(0, 0), new(150, 0), new(150, 150), new(0, 150), new(75, 75)];
+    var shape = PartShape.For("U50", around, Bounds.Of(around), [4, 4, 4, 4, 53]);
+    Check("a large centre pad does not widen the part", shape.Outline.Max(p => p.X) - shape.Outline.Min(p => p.X) == 170);
+    var wide = PartShape.For("MH1", around, Bounds.Of(around), [4, 40, 4, 4, 4]);
+    Check("a large pad at the edge still fits inside", wide.Outline.Max(p => p.X) == 190 && wide.Outline.Min(p => p.X) == -10);
+}
+
+{
+    List<BoardPoint> ends = [new(0, 0), new(400, 0)];
+    var real = PartShape.For("L1", ends, Bounds.Of(ends), [69, 69]);
+    var guessed = PartShape.For("L1", ends, Bounds.Of(ends));
+    Check("an inductor with real pads is as wide as they are",
+        real.Outline.Max(p => p.Y) - real.Outline.Min(p => p.Y) == 138 &&
+        guessed.Outline.Max(p => p.Y) - guessed.Outline.Min(p => p.Y) == 400);
+}
+
 static bool Rejects(Action load, string message)
 {
     try { load(); return false; }
