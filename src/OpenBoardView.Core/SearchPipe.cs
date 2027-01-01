@@ -21,8 +21,16 @@ public static class SearchPipe
         return $"{prefix}-{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(full)))[..16]}";
     }
 
-    public static async Task Listen(string name, Action<string> found, CancellationToken stop)
+    private const int FailuresBeforeReport = 5;
+
+    /// <param name="failing">
+    /// Told once when the pipe keeps failing, for instance because someone else has the name. It goes on
+    /// trying, less often, so reverse search comes back when the cause goes away.
+    /// </param>
+    public static async Task Listen(string name, Action<string> found, CancellationToken stop,
+        Action<string>? failing = null)
     {
+        var failures = 0;
         while (!stop.IsCancellationRequested)
         {
             try
@@ -38,12 +46,18 @@ public static class SearchPipe
                 int read;
                 while (length < Longest && (read = await pipe.ReadAsync(buffer.AsMemory(length), patience.Token).ConfigureAwait(false)) > 0)
                     length += read;
+                failures = 0;
                 found(Encoding.UTF8.GetString(buffer, 0, length));
             }
             catch (OperationCanceledException) { } // closing, or the client said nothing
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Net.Sockets.SocketException)
             {
-                return; // the name is taken by someone else: go without reverse search
+                // Often only a client that went away too soon, so try again, waiting longer each time.
+                if (failures < int.MaxValue) failures++;
+                if (failures == FailuresBeforeReport) failing?.Invoke(e.Message);
+                var wait = TimeSpan.FromMilliseconds(Math.Min(100 * Math.Pow(2, failures - 1), 10_000));
+                try { await Task.Delay(wait, stop).ConfigureAwait(false); }
+                catch (OperationCanceledException) { }
             }
         }
     }

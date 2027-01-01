@@ -54,7 +54,8 @@ public partial class MainWindow
     private CancellationTokenSource Listen(string name)
     {
         var stop = new CancellationTokenSource();
-        _ = SearchPipe.Listen(name, term => Dispatcher.UIThread.Post(() => SearchFromPdf(term)), stop.Token);
+        _ = SearchPipe.Listen(name, term => Dispatcher.UIThread.Post(() => SearchFromPdf(term)), stop.Token,
+            error => Dispatcher.UIThread.Post(() => Info.Text = $"Reverse search is not working: {error}"));
         return stop;
     }
 

@@ -236,6 +236,33 @@ Check("local paths and the board's own share are allowed",
     Directory.Delete(dir, true);
 }
 
+{
+    // Another program holding the name, which then lets go of it.
+    var name = "obv-busy-" + Environment.ProcessId;
+    var blocker = new System.IO.Pipes.NamedPipeServerStream(name, System.IO.Pipes.PipeDirection.In, 1,
+        System.IO.Pipes.PipeTransmissionMode.Byte,
+        System.IO.Pipes.PipeOptions.Asynchronous | System.IO.Pipes.PipeOptions.CurrentUserOnly);
+    var reports = 0;
+    var reported = new TaskCompletionSource();
+    var received = new TaskCompletionSource<string>();
+    using var stop = new CancellationTokenSource();
+    var listening = SearchPipe.Listen(name, t => received.TrySetResult(t), stop.Token,
+        _ => { Interlocked.Increment(ref reports); reported.TrySetResult(); });
+    Check("a pipe that keeps failing is reported", reported.Task.Wait(10_000));
+    Thread.Sleep(2000);
+    Check("it is reported only once and listening goes on", reports == 1 && !listening.IsCompleted);
+    blocker.Dispose();
+    // The listener may be waiting before its next try, so ask more than once.
+    for (var i = 0; i < 20 && !received.Task.IsCompleted; i++)
+    {
+        SearchPipe.Send(name, "C5");
+        received.Task.Wait(1000);
+    }
+    Check("reverse search comes back when the name is free", received.Task.IsCompleted && received.Task.Result == "C5");
+    stop.Cancel();
+    Check("the recovered listener stops", listening.Wait(5000));
+}
+
 static bool Rejects(Action load, string message)
 {
     try { load(); return false; }
