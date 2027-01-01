@@ -6,12 +6,60 @@ on:
     branches: [main, master]
   pull_request:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release this version, such as 1.2.0 (creates the tag). Leave empty to only build."
+        required: false
+        type: string
 
 permissions:
   contents: read
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+      release: ${{ steps.pick.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # The version typed in, else the tag's, else the one in Directory.Build.props.
+      - name: Pick the version
+        id: pick
+        env:
+          INPUT: ${{ inputs.version }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          release=false
+          if [ -n "$INPUT" ]; then
+            version=${INPUT#v}
+            release=true
+          elif [ "$GITHUB_REF_TYPE" = tag ]; then
+            version=${GITHUB_REF_NAME#v}
+            release=true
+          else
+            version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          fi
+          if ! printf '%s' "$version" | grep -Eqx '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "::error::The version must look like 1.2.0, not '$version'."
+            exit 1
+          fi
+          if [ -n "$INPUT" ]; then
+            if [ "$GITHUB_REF" != "refs/heads/$DEFAULT_BRANCH" ]; then
+              echo "::error::Release from the $DEFAULT_BRANCH branch."
+              exit 1
+            fi
+            if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+              echo "::error::The tag v$version already exists."
+              exit 1
+            fi
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -30,7 +78,7 @@ jobs:
         run: dotnet run --project tests/OpenBoardView.Tests -c Release
 
       - name: Publish (standalone)
-        run: dotnet publish src/OpenBoardView.Desktop -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -o out
+        run: dotnet publish src/OpenBoardView.Desktop -c Release -r ${{ matrix.rid }} --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugType=none -p:Version=${{ needs.version.outputs.version }} -o out
 
       - name: Check that the window draws a board (Windows)
         if: runner.os == 'Windows'
@@ -58,9 +106,7 @@ jobs:
       - name: Pack and check the .deb (Linux)
         if: runner.os == 'Linux'
         run: |
-          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
-          if [ "$GITHUB_REF_TYPE" = tag ]; then version=${GITHUB_REF_NAME#v}; fi
-          sh packaging/make-deb.sh out "$version" deb
+          sh packaging/make-deb.sh out "${{ needs.version.outputs.version }}" deb
           sudo apt-get install -y ./deb/*.deb
           timeout 90 xvfb-run -a openboardview-net --smoke-test samples/demo.brd2
 
@@ -76,3 +122,28 @@ jobs:
           name: OpenBoardView-${{ matrix.rid }}
           path: ${{ runner.os == 'Linux' && 'OpenBoardView-linux-x64.tar.gz' || 'out' }}
           if-no-files-found: error
+
+  # Runs only after both builds have passed.
+  release:
+    needs: [version, build]
+    if: needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.version != '' && format('v{0}', needs.version.outputs.version) || github.ref_name }}
+        run: |
+          (cd dist/OpenBoardView-win-x64 && zip -qr ../OpenBoardView-win-x64.zip .)
+          files="dist/OpenBoardView-win-x64.zip dist/OpenBoardView-linux-x64/*.tar.gz dist/OpenBoardView-deb/*.deb"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" $files --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" $files --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$TAG" --generate-notes
+          fi
