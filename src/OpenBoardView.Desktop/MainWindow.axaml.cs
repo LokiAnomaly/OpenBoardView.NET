@@ -75,6 +75,7 @@ public partial class MainWindow : Window
         base.OnClosing(e);
         StopListening();
         if (_smokeTest) return;
+        SaveRepair();
         if (WindowState == WindowState.Normal)
             (_settings.WindowWidth, _settings.WindowHeight) = (ClientSize.Width, ClientSize.Height);
         if (InfoPanel.IsVisible) _settings.InfoPanelWidth = BoardArea.ColumnDefinitions[2].Width.Value;
@@ -144,6 +145,7 @@ public partial class MainWindow : Window
             Title = $"{Path.GetFileName(path)} - OpenBoardView";
             Status.Text = $"{View.Board.Components.Count(c => !c.IsTestPads)} parts\n{file.Pins.Count} pins";
             Info.Text = string.Join(" ", file.Warnings);
+            LoadRepair(Path.GetFullPath(path));
             FillParts();
             FillNets();
             Search.ItemsSource = View.Board.PartList().Select(p => p.Name)
@@ -208,6 +210,8 @@ public partial class MainWindow : Window
         {
             switch (action)
             {
+                case "Back": View.Back(); break;
+                case "Forward": View.Forward(); break;
                 case "Flip": View.Flip(shift); break;
                 case "Mirror": View.Mirror(); break;
                 case "RotateCW": View.Rotate(); break;

@@ -452,6 +452,30 @@ for (var turns = 0; turns < 4; turns++)
         sided.BottomSide && after.X == 800 - before.X && after.Y == before.Y);
 }
 {
+    var history = new History<int>((a, b) => a == b);
+    history.Add(1); history.Add(2); history.Add(2); history.Add(3);
+    Check("history goes back and forward", history.TryMove(-1, out var earlierOne) && earlierOne == 2
+        && history.TryMove(1, out var ahead) && ahead == 3 && !history.TryMove(1, out _));
+    history.TryMove(-1, out _);
+    history.Add(4);
+    Check("a new selection drops what was ahead", !history.TryMove(1, out _)
+        && history.TryMove(-1, out var earlier) && earlier == 2);
+
+    var repairBoard = Path.Combine(Path.GetTempPath(), $"repair-{Guid.NewGuid():N}.brd");
+    var data = new RepairData();
+    data.SetReading("PP3V3", new("0.450", "3.3", ""));
+    data.SetMark("U1", PartMark.Suspect);
+    data.Save(repairBoard);
+    var loaded = RepairData.Load(repairBoard);
+    Check("readings and marks are saved and loaded",
+        loaded.Reading("PP3V3").Diode == "0.450" && loaded.Mark("U1") == PartMark.Suspect);
+    File.WriteAllText(RepairData.PathFor(repairBoard), "{ broken");
+    var refused = false;
+    try { RepairData.Load(repairBoard); } catch (IOException) { refused = true; }
+    Check("a damaged repair file is not taken as empty", refused);
+    File.Delete(RepairData.PathFor(repairBoard));
+}
+{
     var tuning = new Tuning();
     var count = tuning.Import(new Dictionary<string, string>
     {

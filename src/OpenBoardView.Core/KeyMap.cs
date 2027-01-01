@@ -11,6 +11,8 @@ public sealed class KeyMap
         ("Quit", "Quit", "Ctrl+Q"),
         ("Search", "Search", "Ctrl+F, Slash"),
         ("Clear", "Clear the selection", "Escape"),
+        ("Back", "Previous selection", "Alt+LeftArrow"),
+        ("Forward", "Next selection", "Alt+RightArrow"),
         ("PanUp", "Pan up", "W, Keypad8"),
         ("PanDown", "Pan down", "S, Keypad2"),
         ("PanLeft", "Pan left", "A, Keypad4"),

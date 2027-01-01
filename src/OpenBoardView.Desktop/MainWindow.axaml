@@ -68,6 +68,8 @@
             <DockPanel>
               <Button Content="Open…" Click="OnOpen" Margin="0,0,8,0"/>
               <Button Name="RecentButton" Content="Recent" Margin="0,0,8,0"/>
+              <Button Content="&lt;" Click="OnBack" Margin="0,0,4,0" Focusable="False" ToolTip.Tip="Previous selection (Alt+Left)"/>
+              <Button Content="&gt;" Click="OnForward" Margin="0,0,8,0" Focusable="False" ToolTip.Tip="Next selection (Alt+Right)"/>
               <Button DockPanel.Dock="Right" Content="Clear" Click="OnClear" Margin="8,0,0,0" ToolTip.Tip="Clear the selection"/>
               <Button DockPanel.Dock="Right" Content="PDF" Click="OnPdfSearch" ToolTip.Tip="Find the selected part or net in the PDF" Margin="8,0,0,0"/>
               <AutoCompleteBox Name="Search" PlaceholderText="Part or net name, then Enter" FilterMode="Contains"

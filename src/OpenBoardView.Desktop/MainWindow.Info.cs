@@ -34,6 +34,7 @@ public partial class MainWindow
 
     private void ShowInfo()
     {
+        SaveRepair();
         InfoContent.Children.Clear();
         _pinLists.Clear();
         var board = View.Board;
@@ -169,6 +170,7 @@ public partial class MainWindow
         var stack = new StackPanel { Spacing = 4 };
         stack.Children.Add(Copyable(net));
         stack.Children.Add(new TextBlock { Text = $"Net, {Pins(pins.Count)}", FontSize = 12 });
+        stack.Children.Add(ReadingBoxes(net));
         var frame = new Border { Child = list };
         frame.Classes.Add("pins");
         stack.Children.Add(frame);
@@ -214,6 +216,7 @@ public partial class MainWindow
         if (part.Part.ManufacturerCode is { Length: > 0 } code)
             stack.Children.Add(new SelectableTextBlock { Text = code, TextWrapping = TextWrapping.Wrap, FontSize = 12 });
         stack.Children.Add(buttons);
+        stack.Children.Add(MarkBox(part.Name));
         var frame = new Border { Child = list };
         frame.Classes.Add("pins");
         stack.Children.Add(frame);

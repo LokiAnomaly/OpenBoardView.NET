@@ -210,6 +210,8 @@ public sealed partial class BoardView : Control
                 (value, null, null, null, null, null, [], true, false);
             if (value is { ShowAllLayers: true })
                 for (var i = 0; i < value.Layers.Count; i++) _chosen[i] = true;
+            _history.Clear();
+            _history.Add(Current());
             SelectionChanged?.Invoke();
             InvalidateVisual();
         }
@@ -346,6 +348,7 @@ public sealed partial class BoardView : Control
     private void Report(string status)
     {
         Status?.Invoke(status);
+        _history.Add(Current());
         SelectionChanged?.Invoke();
         InvalidateVisual();
     }
@@ -430,6 +433,7 @@ public sealed partial class BoardView : Control
         }
 
         if (_showPins) DrawPins(context, visible, highlighted);
+        DrawMarks(context);
         if (_showPartNames || _highlightNames) DrawPartNames(context, visible, highlighted);
         foreach (var part in _parts)
             if (_view.Shows(part.Part.Side)) DrawLabel(context, part);
