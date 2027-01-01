@@ -55,6 +55,13 @@ public partial class MainWindow
             return;
         }
         InfoContent.Children.Add(new TextBlock { Text = parts.Count == 1 ? "1 part selected" : $"{parts.Count} parts selected" });
+        if (parts.Count > 1)
+        {
+            var copyAll = new Button { Content = "Copy All" };
+            ToolTip.SetTip(copyAll, "Copy every selected part and its pins");
+            copyAll.Click += (_, _) => Copy(View.SelectedParts);
+            InfoContent.Children.Add(copyAll);
+        }
         // The one picked last comes first.
         foreach (var part in parts.Reverse().Take(PartsShown))
             InfoContent.Children.Add(PartInfo(part));
@@ -181,7 +188,7 @@ public partial class MainWindow
             return button;
         }
         Add("Go to", "Show only this part", () => View.ShowPart(part));
-        Add("Copy", "Copy the part and its pins", () => Copy(part));
+        Add("Copy", "Copy the part and its pins", () => Copy([part]));
         Add("PDF", "Find in the PDF", () => PdfSearch(part.Name));
 
         var pins = part.Pins.Select(p => new PinEntry(p)).ToList();
@@ -234,14 +241,17 @@ public partial class MainWindow
         return block;
     }
 
-    private async void Copy(Component part)
+    private async void Copy(IReadOnlyList<Component> parts)
     {
-        var lines = part.Pins.Select(p => $"{p.Name ?? p.Number} {p.Net}")
-            .Prepend($"{part.Name} {part.Part.ManufacturerCode}".TrimEnd());
+        // In the order they were picked, each as its name and code followed by its pins.
+        var lines = parts.SelectMany(part => part.Pins
+            .Select(p => $"{p.Name ?? p.Number} {p.Net}")
+            .Prepend($"{part.Name} {part.Part.ManufacturerCode}".TrimEnd())).ToList();
+        var copied = parts.Count == 1 ? parts[0].Name : $"{parts.Count} parts";
         try
         {
             if (Clipboard is { } clipboard) await clipboard.SetTextAsync(string.Join(Environment.NewLine, lines));
-            Info.Text = $"Copied {part.Name}.";
+            Info.Text = $"Copied {copied}.";
         }
         catch (Exception e) // another program can hold the clipboard
         {
