@@ -12,8 +12,8 @@ public sealed class Tuning
     /// <summary>Pixels per pan key.</summary>
     public int PanStep { get; set; } = 60;
     public int PanModifier { get; set; } = 5;
-    /// <summary>Flip top to bottom, as the original does, rather than left to right.</summary>
-    public bool FlipVertically { get; set; } = true;
+    /// <summary>Change sides top to bottom, as the original does, rather than left to right.</summary>
+    public bool ChangeSideUpsideDown { get; set; }
     /// <summary>Keep what is under the pointer in place when flipping. Shift does the opposite.</summary>
     public bool FlipAroundPointer { get; set; }
     /// <summary>How much room is left around something that is brought into view; 1 fills the window.</summary>

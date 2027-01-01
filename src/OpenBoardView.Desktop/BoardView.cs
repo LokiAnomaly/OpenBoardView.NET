@@ -58,7 +58,7 @@ public sealed class BoardView : Control
         set
         {
             _tuning = value;
-            _view.FlipVertically = value.FlipVertically;
+            _view.FlipVertically = value.ChangeSideUpsideDown;
             _face = FontFinder.Find(value.FontName) is { } family ? new Typeface(family) : Typeface.Default;
             RenderOptions.SetEdgeMode(this, value.SlowCpu ? EdgeMode.Aliased : EdgeMode.Unspecified);
             SetColors(_colors); // also the widths of the lines, and the labels in the old font
@@ -132,7 +132,7 @@ public sealed class BoardView : Control
         ClipToBounds = true;
         Focusable = true;
         SetColors(_colors);
-        _view.FlipVertically = _tuning.FlipVertically;
+        _view.FlipVertically = _tuning.ChangeSideUpsideDown;
     }
 
     /// <summary>A line describing the selection.</summary>

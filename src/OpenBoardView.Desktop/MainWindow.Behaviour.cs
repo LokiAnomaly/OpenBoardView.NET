@@ -21,8 +21,8 @@ public partial class MainWindow
         Number("Ctrl makes panning finer by", t.PanModifier, 1, 50, 1, v => t.PanModifier = (int)v);
         Number("Room around a selection (1 = none)", t.PartZoomOut, 1.1, 20, 0.1, v => t.PartZoomOut = v);
         Check("Bring search results into view", t.CenterSearchResults, v => t.CenterSearchResults = v);
-        Check("Flip top to bottom, as the original does", t.FlipVertically, v => t.FlipVertically = v);
-        Check("Flip around the pointer (Shift does the opposite)", t.FlipAroundPointer, v => t.FlipAroundPointer = v);
+        Check("Change sides upside down, as the original does", t.ChangeSideUpsideDown, v => t.ChangeSideUpsideDown = v);
+        Check("Change sides around the pointer (Shift does the opposite)", t.FlipAroundPointer, v => t.FlipAroundPointer = v);
 
         Heading("Pins and lines");
         Number("Mark pin 1 on parts with at least this many pins", t.Pin1Threshold, 1, 1000, 1, v => t.Pin1Threshold = (int)v);

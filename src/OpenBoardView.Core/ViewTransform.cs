@@ -71,7 +71,8 @@ public sealed class ViewTransform
     public void Flip()
     {
         BottomSide = !BottomSide;
-        if (FlipVertically) Rotate(2);
+        // The sides differ along the board's own width, which lies up and down after a quarter turn.
+        if (FlipVertically == (Rotation % 2 == 0)) Rotate(2);
     }
 
     /// <summary>Flips while the board point under (x, y) stays there.</summary>

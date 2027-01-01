@@ -21,7 +21,7 @@ public sealed class KeyMap
         ("RotateCW", "Rotate clockwise", "R, Period, KeypadDecimal"),
         ("RotateCCW", "Rotate anticlockwise", "Comma, Keypad0"),
         ("Mirror", "Mirror", "M"),
-        ("Flip", "Flip", "Space"),
+        ("Flip", "Change the board side", "Space"),
         ("PartList", "Part list", "K"),
         ("NetList", "Net list", "L"),
         ("TogglePins", "Show or hide pins", "P"),

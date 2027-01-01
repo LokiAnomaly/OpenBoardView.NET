@@ -334,6 +334,18 @@ Check("close names are suggested, the closest first",
     var still = turning.ToScreen(point.X, point.Y);
     Check("flipping around the pointer keeps that point", Math.Abs(still.X - 100) < 1e-6 && Math.Abs(still.Y - 50) < 1e-6);
 }
+for (var turns = 0; turns < 4; turns++)
+{
+    var sided = new ViewTransform();
+    sided.Resize(800, 600);
+    sided.CenterOn(0, 0);
+    sided.Rotate(turns);
+    var before = sided.ToScreen(10, 20);
+    sided.Flip();
+    var after = sided.ToScreen(10, 20);
+    Check($"changing sides turns left to right after {turns} quarter turns",
+        sided.BottomSide && after.X == 800 - before.X && after.Y == before.Y);
+}
 {
     var tuning = new Tuning();
     var count = tuning.Import(new Dictionary<string, string>
