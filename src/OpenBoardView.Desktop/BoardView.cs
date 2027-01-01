@@ -226,6 +226,8 @@ public sealed class BoardView : Control
 
     public void Rotate(int quarterTurns = 1) { _view.Rotate(quarterTurns); ForgetHover(); }
     public void Mirror() { _view.Mirror(); ForgetHover(); }
+    /// <summary>Turns the picture over along the other axis from Mirror, staying on the same side.</summary>
+    public void FlipPicture() { _view.Mirror(); _view.Rotate(2); ForgetHover(); }
     public void Pan(double dx, double dy) { _view.Pan(dx, dy); ForgetHover(); }
 
     /// <summary>One zoom step in, or out with a negative count.</summary>

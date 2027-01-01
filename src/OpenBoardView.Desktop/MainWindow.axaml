@@ -85,13 +85,13 @@
               <Button Content="+" Click="OnZoomIn" ToolTip.Tip="Zoom in"/>
               <Button Content="⟲" Click="OnRotateBack" ToolTip.Tip="Rotate anticlockwise"/>
               <Button Content="⟳" Click="OnRotate" ToolTip.Tip="Rotate clockwise"/>
-              <ToggleButton Name="TopSideButton" Content="Top" Click="OnTopSide" IsChecked="True" Focusable="False"
-                            Margin="8,0,0,0" ToolTip.Tip="Show the top side"/>
-              <ToggleButton Name="BottomSideButton" Content="Bottom" Click="OnBottomSide" Focusable="False"
-                            Margin="0,0,8,0" ToolTip.Tip="Show the bottom side"/>
-              <Button Content="Flip" Click="OnFlip"/>
+              <Button Content="Flip" Click="OnFlip" ToolTip.Tip="Turn the picture over without changing sides"/>
               <Button Content="Mirror" Click="OnMirror"/>
               <Button Content="Fit" Click="OnFit" Margin="0,0,16,0"/>
+              <ToggleButton Name="TopSideButton" Content="Top" Click="OnTopSide" IsChecked="True" Focusable="False"
+                            Margin="0" ToolTip.Tip="Show the top side"/>
+              <ToggleButton Name="BottomSideButton" Content="Bottom" Click="OnBottomSide" Focusable="False"
+                            Margin="0,0,16,0" ToolTip.Tip="Show the bottom side"/>
               <Button Content="View ▾" ToolTip.Tip="Choose what is shown">
                 <Button.Flyout>
                   <Flyout Placement="BottomEdgeAlignedLeft">
@@ -290,7 +290,7 @@
         <Border Classes="card">
           <StackPanel Spacing="8">
             <TextBlock Text="Controls" FontWeight="SemiBold"/>
-            <TextBlock Classes="note" Text="Mouse: drag to pan and use the wheel to zoom. Click a pin to see its net, or a part to select it; hold Ctrl to select several. Ctrl also makes zooming and panning finer. Middle-click flips. Right-click to add or edit a note. You can drop a board file on the window."/>
+            <TextBlock Classes="note" Text="Mouse: drag to pan and use the wheel to zoom. Click a pin to see its net, or a part to select it; hold Ctrl to select several. Ctrl also makes zooming and panning finer. Middle-click switches sides. Right-click to add or edit a note. You can drop a board file on the window."/>
             <TextBlock Text="Shortcuts" FontWeight="SemiBold" Margin="0,8,0,0"/>
             <TextBlock Classes="note" Text="Separate several keys with commas, for example: R, Period. Add Ctrl+, Alt+ or Shift+ in front where wanted."/>
             <StackPanel Name="KeysPanel" Spacing="4"/>

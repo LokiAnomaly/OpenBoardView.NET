@@ -328,7 +328,7 @@ public partial class MainWindow : Window
         LoadBoard(path);
     }
 
-    private void OnFlip(object? sender, RoutedEventArgs e) => View.Flip();
+    private void OnFlip(object? sender, RoutedEventArgs e) => View.FlipPicture();
     private void OnTopSide(object? sender, RoutedEventArgs e) => View.ShowSide(Side.Top);
     private void OnBottomSide(object? sender, RoutedEventArgs e) => View.ShowSide(Side.Bottom);
 
