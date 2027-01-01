@@ -37,6 +37,19 @@ public sealed class RepairData
         else Marks[part] = mark;
     }
 
+    /// <summary>The next net after this one, going round, that has no value of the asked kind.</summary>
+    public string? NextUnmeasured(IReadOnlyList<string> nets, string current, Func<NetReading, string> value)
+    {
+        var at = 0;
+        while (at < nets.Count && nets[at] != current) at++;
+        for (var i = 1; i <= nets.Count; i++)
+        {
+            var net = nets[(at + i) % nets.Count];
+            if (net != current && value(Reading(net)).Length == 0) return net;
+        }
+        return null;
+    }
+
     /// <summary>The readings alone: check marks belong to one unit, not to every board of the model.</summary>
     public string ExportReadings() => JsonSerializer.Serialize(new RepairData { Readings = Readings }, Options);
 

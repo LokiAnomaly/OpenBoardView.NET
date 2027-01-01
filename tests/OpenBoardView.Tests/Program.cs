@@ -499,6 +499,14 @@ Check("a distance is given in mm and mil", Distance.Between(0, 0, 300, 400) == "
         page.Contains("a&amp;b.brd") && page.Contains("&lt;x&gt;") && page.Contains("<td>U1</td><td>Replaced</td>"));
 }
 {
+    var data = new RepairData();
+    data.SetReading("B", new("0.5"));
+    Check("the next unmeasured net skips measured ones and goes round",
+        data.NextUnmeasured(["A", "B", "C"], "A", r => r.Diode) == "C"
+        && data.NextUnmeasured(["A", "B", "C"], "C", r => r.Diode) == "A"
+        && data.NextUnmeasured(["A", "B"], "A", r => r.Diode) is null);
+}
+{
     var tuning = new Tuning();
     var count = tuning.Import(new Dictionary<string, string>
     {

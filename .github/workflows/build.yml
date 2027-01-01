@@ -55,6 +55,22 @@ jobs:
         if: runner.os == 'Linux'
         run: tar -czf OpenBoardView-linux-x64.tar.gz -C out .
 
+      - name: Pack and check the .deb (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version=${GITHUB_REF_NAME#v}; fi
+          sh packaging/make-deb.sh out "$version" deb
+          sudo apt-get install -y ./deb/*.deb
+          timeout 90 xvfb-run -a openboardview-net --smoke-test samples/demo.brd2
+
+      - uses: actions/upload-artifact@v7
+        if: runner.os == 'Linux'
+        with:
+          name: OpenBoardView-deb
+          path: deb/*.deb
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v7
         with:
           name: OpenBoardView-${{ matrix.rid }}

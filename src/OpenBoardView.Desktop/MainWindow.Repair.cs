@@ -98,13 +98,32 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>The kind of reading whose box takes the keyboard when the panel is next filled.</summary>
+    private string? _focusReading;
+
+    private void GoToUnmeasured(string net, string kind, Func<NetReading, string> value)
+    {
+        if (View.Board is not { } board) return;
+        // Ground is what one measures against.
+        var nets = board.NetList().Select(n => n.Key)
+            .Where(n => Board.IsConnected(n) && n is not ("GND" or "GROUND")).ToList();
+        if (_repair.NextUnmeasured(nets, net, value) is not { } next)
+        {
+            Info.Text = $"Every net has a value for {kind.ToLowerInvariant()}.";
+            return;
+        }
+        _focusReading = kind;
+        View.FindNet(next);
+        _focusReading = null;
+    }
+
     private StackPanel ReadingBoxes(string net)
     {
         var stack = new StackPanel { Spacing = 4 };
         stack.Children.Add(new TextBlock { Text = "Reference readings", FontSize = 12 });
-        void Add(string label, string value, Func<NetReading, string, NetReading> change)
+        void Add(string label, Func<NetReading, string> get, Func<NetReading, string, NetReading> change)
         {
-            var box = new TextBox { Text = value, PlaceholderText = label, IsEnabled = _repairBoard is not null };
+            var box = new TextBox { Text = get(_repair.Reading(net)), PlaceholderText = label, IsEnabled = _repairBoard is not null };
             ToolTip.SetTip(box, label);
             // Kept as it is typed, because the panel can be rebuilt before the box loses focus.
             box.TextChanged += (_, _) =>
@@ -116,13 +135,24 @@ public partial class MainWindow
                 _repairChanged = true;
             };
             box.LostFocus += (_, _) => SaveRepair();
-            box.KeyDown += (_, e) => { if (e.Key == Key.Enter) SaveRepair(); };
+            box.KeyDown += (_, e) =>
+            {
+                if (e.Key != Key.Enter) return;
+                e.Handled = true;
+                SaveRepair();
+                // Posted, because going to the next net rebuilds the panel this box is in.
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => GoToUnmeasured(net, label, get));
+            };
+            if (_focusReading == label)
+            {
+                _focusReading = null;
+                box.AttachedToVisualTree += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => box.Focus());
+            }
             stack.Children.Add(box);
         }
-        var now = _repair.Reading(net);
-        Add("Diode mode", now.Diode, (r, v) => r with { Diode = v });
-        Add("Voltage", now.Voltage, (r, v) => r with { Voltage = v });
-        Add("Resistance", now.Resistance, (r, v) => r with { Resistance = v });
+        Add("Diode mode", r => r.Diode, (r, v) => r with { Diode = v });
+        Add("Voltage", r => r.Voltage, (r, v) => r with { Voltage = v });
+        Add("Resistance", r => r.Resistance, (r, v) => r with { Resistance = v });
         return stack;
     }
 
