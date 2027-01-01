@@ -39,6 +39,7 @@ public partial class MainWindow : Window
         ShowVersion();
         ShowSettings();
         (View.ShowTraces, View.ShowVias) = (_settings.ShowTraces, _settings.ShowVias);
+        View.ShowAreas = _settings.ShowAreas;
         View.NoteRequested += EditNote;
         View.SelectionChanged += ShowInfo;
         View.SideChanged += ShowSideButtons;

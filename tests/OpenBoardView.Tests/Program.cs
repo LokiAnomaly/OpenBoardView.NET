@@ -323,6 +323,13 @@ Check("local paths and the board's own share are allowed",
         kicad.Layers.Count == 2 && kicad.Traces.Count > 3 && kicad.Vias is [{ At.X: 100, Net: "GND" }] &&
         kicad.Segments.Count == 0);
 
+    var zoned = Text("(kicad_pcb (net 1 \"GND\") (footprint \"f\" (layer \"F.Cu\") (at 0 0) " +
+        "(pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"GND\"))) " +
+        "(zone (net 1) (net_name \"GND\") (layer \"B.Cu\") " +
+        "(filled_polygon (layer \"B.Cu\") (pts (xy 0 0) (xy 2.54 0) (xy 2.54 2.54)))))");
+    Check("KiCad filled zones", zoned.Areas is [{ Net: "GND", Points.Count: 3 }] &&
+        zoned.Layers[0].Side == OpenBoardView.Core.Side.Bottom);
+
     var eagle = Text("<?xml version=\"1.0\"?><eagle version=\"9\"><drawing><board><libraries><library name=\"l\">" +
         "<packages><package name=\"p\"><smd name=\"1\" x=\"0\" y=\"0\" dx=\"1\" dy=\"1\" layer=\"1\"/></package>" +
         "</packages></library></libraries><elements><element name=\"R1\" library=\"l\" package=\"p\" x=\"0\" y=\"0\"/>" +

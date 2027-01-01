@@ -43,6 +43,7 @@ public sealed partial class Board
         Segments = file.Segments;
         (Layers, Traces, Vias) = (file.Layers, file.Traces, file.Vias);
         ShowAllLayers = file.ShowAllLayers;
+        Areas = file.Areas;
         TraceNets = file.Traces.Where(t => IsConnected(t.Net)).ToLookup(t => t.Net, StringComparer.OrdinalIgnoreCase);
         Outline = UprightOutline(file.Outline, file.Pins);
         if (Outline.Count < 3 && Segments.Count < 3)
@@ -58,6 +59,7 @@ public sealed partial class Board
 
     public IReadOnlyList<CopperLayer> Layers { get; }
     public bool ShowAllLayers { get; }
+    public IReadOnlyList<CopperArea> Areas { get; }
     public IReadOnlyList<Trace> Traces { get; }
     public IReadOnlyList<Via> Vias { get; }
     public ILookup<string, Trace> TraceNets { get; }

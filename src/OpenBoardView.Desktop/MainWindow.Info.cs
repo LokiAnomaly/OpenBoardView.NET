@@ -43,7 +43,7 @@ public partial class MainWindow
               $"Nets: {board.Nets.Count}    Size: {board.Bounds.Width / 1000:0.00} x {board.Bounds.Height / 1000:0.00}\"";
         if (board is null || !InfoPanel.IsVisible) return;
 
-        if (board.Traces.Count > 0 || board.Vias.Count > 0) InfoContent.Children.Add(CopperControls(board));
+        if (board.Traces.Count > 0 || board.Vias.Count > 0 || board.Areas.Count > 0) InfoContent.Children.Add(CopperControls(board));
 
         var parts = View.SelectedParts;
         // A test pad belongs to no part, so the net is shown on its own.
@@ -84,6 +84,8 @@ public partial class MainWindow
 
         if (board.Traces.Count > 0)
             Add("Traces", View.ShowTraces, on => { View.ShowTraces = _settings.ShowTraces = on; Save(); });
+        if (board.Areas.Count > 0)
+            Add("Planes and pours", View.ShowAreas, on => { View.ShowAreas = _settings.ShowAreas = on; Save(); });
         if (board.Vias.Count > 0)
             Add($"Vias ({board.Vias.Count})", View.ShowVias, on => { View.ShowVias = _settings.ShowVias = on; Save(); });
         if (board.Layers.Count > 0)

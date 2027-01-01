@@ -199,6 +199,7 @@ public sealed partial class BoardView : Control
             _found.Clear();
             _labels.Clear();
             _copper.Clear();
+            _areas.Clear();
             _cache?.Dispose();
             _cache = null;
             _chosen.Clear();

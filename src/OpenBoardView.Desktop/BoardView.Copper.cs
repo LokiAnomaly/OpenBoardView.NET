@@ -39,7 +39,10 @@ public sealed partial class BoardView
     private List<(Rect Area, double Radius, StreamGeometry Rings)>? _viaBatches;
     private ILookup<string, Via>? _viaNets;
     private string? _copperNet;
-    private bool _showTraces = true, _showVias = true;
+    private bool _showTraces = true, _showVias = true, _showAreas = true;
+    private readonly Dictionary<int, List<(Rect Area, StreamGeometry Shape, string Net)>> _areas = [];
+
+    public bool ShowAreas { get => _showAreas; set { _showAreas = value; InvalidateVisual(); } }
 
     public bool ShowTraces { get => _showTraces; set { _showTraces = value; InvalidateVisual(); } }
     public bool ShowVias { get => _showVias; set { _showVias = value; InvalidateVisual(); } }
@@ -107,6 +110,24 @@ public sealed partial class BoardView
         return _copper[(layer, cell)] = batches;
     }
 
+    private List<(Rect Area, StreamGeometry Shape, string Net)> Areas(int layer)
+    {
+        if (_areas.TryGetValue(layer, out var shapes)) return shapes;
+        shapes = _board!.Areas.Where(a => a.Layer == layer).Select(a =>
+        {
+            var shape = new StreamGeometry();
+            using (var path = shape.Open())
+            {
+                path.BeginFigure(new Point(a.Points[0].X, a.Points[0].Y), true);
+                foreach (var p in a.Points.Skip(1)) path.LineTo(new Point(p.X, p.Y));
+                path.EndFigure(true);
+            }
+            var box = Core.Bounds.Of(a.Points.ToList());
+            return (new Rect(box.Left, box.Bottom, box.Width, box.Height), shape, a.Net);
+        }).ToList();
+        return _areas[layer] = shapes;
+    }
+
     private Rect BoardArea(Rect screen)
     {
         var a = _view.ToBoard(screen.Left, screen.Top);
@@ -127,15 +148,16 @@ public sealed partial class BoardView
         if (_board is null) return;
         var traces = _showTraces && _board.Traces.Count > 0;
         var vias = _showVias && _board.Vias.Count > 0;
-        if (!traces && !vias) return;
+        var areas = _showAreas && _board.Areas.Count > 0;
+        if (!traces && !vias && !areas) return;
         var picked = _net is not null || _found.Count > 0;
 
         var size = Bounds.Size;
         var scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
-        var layers = traces
-            ? Enumerable.Range(0, _board.Layers.Count).Where(LayerShown).OrderBy(Depth).ToList()
+        var layers = traces || areas
+            ? Enumerable.Range(0, _board.Layers.Count).Where(LayerOn).OrderBy(Depth).ToList()
             : [];
-        var key = (_board, $"{string.Join(',', layers)};{vias}", _view.BottomSide, size, scaling);
+        var key = (_board, $"{string.Join(',', layers)};{traces};{vias};{areas}", _view.BottomSide, size, scaling);
         var toScreen = CopperToScreen();
         // Room around the window, so that a short pan does not show bare edges.
         double marginX = size.Width / 4, marginY = size.Height / 4;
@@ -188,6 +210,14 @@ public sealed partial class BoardView
             foreach (var layer in layers)
             {
                 var brush = new SolidColorBrush(LayerColor(layer));
+                if (_showAreas)
+                {
+                    var color = LayerColor(layer);
+                    var fill = new SolidColorBrush(Color.FromArgb(0x55, color.R, color.G, color.B));
+                    foreach (var (bounds, shape, _) in Areas(layer))
+                        if (bounds.Intersects(seen)) context.DrawGeometry(fill, null, shape);
+                }
+                if (!_showTraces) continue;
                 foreach (var batch in Batches(layer, cell))
                     if (batch.Area.Intersects(seen))
                         // Round ends cost more to draw and cannot be seen on thin lines.
@@ -224,6 +254,16 @@ public sealed partial class BoardView
                 context.DrawLine(pen, from, to);
             }
         }
+        if (_showAreas && _board!.Areas.Count > 0)
+            using (context.PushTransform(CopperToScreen()))
+                for (var layer = 0; layer < _board.Layers.Count; layer++)
+                {
+                    if (!LayerOn(layer)) continue;
+                    var color = LayerColor(layer);
+                    var fill = new SolidColorBrush(Color.FromArgb(0x99, color.R, color.G, color.B));
+                    foreach (var (_, shape, net) in Areas(layer))
+                        if (names.Contains(net, StringComparer.OrdinalIgnoreCase)) context.DrawGeometry(fill, null, shape);
+                }
         if (!vias) return;
         _viaNets ??= _board!.Vias.ToLookup(v => v.Net, StringComparer.OrdinalIgnoreCase);
         var lit = new SolidColorBrush(ViaColor);

@@ -3,7 +3,7 @@ using System.Text;
 
 namespace OpenBoardView.Core.Formats;
 
-/// <summary>KiCad boards (.kicad_pcb), from KiCad 5 on. Traces, vias and zones are not shown.</summary>
+/// <summary>KiCad boards (.kicad_pcb), from KiCad 5 on. Zones show where the file has them filled.</summary>
 public static class KiCadReader
 {
     private const double MilPerMm = 1000 / 25.4;
@@ -41,6 +41,7 @@ public static class KiCadReader
         {
             if (item.Name is "footprint" or "module") Footprint(file, item, nets, testPads);
             else if (item.Name is "segment" or "arc" or "via") Copper(file, item, nets);
+            else if (item.Name == "zone") Zone(file, item, nets);
             else Outline(file, item, p => (p.X * MilPerMm, -p.Y * MilPerMm));
         }
         if (file.Pins.Count == 0) throw new InvalidDataException("The KiCad board has no pads.");
@@ -69,6 +70,24 @@ public static class KiCadReader
             : [At("start"), At("end")];
         for (var i = 0; i + 1 < points.Count; i++)
             file.AddTrace(CadShapes.Point(points[i]), CadShapes.Point(points[i + 1]), width, layer, net);
+    }
+
+    private static void Zone(BoardFile file, Node zone, Dictionary<string, string> nets)
+    {
+        var number = zone.Find("net")?.Word(0) ?? "";
+        var net = zone.Find("net_name")?.Word(0) ?? nets.GetValueOrDefault(number, number);
+        if (net.Length == 0) net = "UNCONNECTED";
+        foreach (var polygon in zone.Lists.Where(n => n.Name == "filled_polygon"))
+        {
+            // KiCad 5 names the layer once for the whole zone.
+            var name = (polygon.Find("layer") ?? zone.Find("layer"))?.Word(0) ?? "";
+            if (!name.EndsWith(".Cu", StringComparison.Ordinal)) continue;
+            var points = polygon.Find("pts")?.Lists.Where(n => n.Name == "xy")
+                .Select(n => CadShapes.Point((n.Number(0) * MilPerMm, -n.Number(1) * MilPerMm))).ToList() ?? [];
+            if (points.Count < 3) continue;
+            var layer = file.LayerOf(name, name == "F.Cu" ? Side.Top : name == "B.Cu" ? Side.Bottom : Side.Both);
+            file.Areas.Add(new(points, layer, net));
+        }
     }
 
     private static void Footprint(BoardFile file, Node footprint, Dictionary<string, string> nets, List<Pin> testPads)

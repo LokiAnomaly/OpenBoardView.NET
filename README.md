@@ -72,7 +72,7 @@ An independent .NET rewrite of [OpenBoardView](https://github.com/OpenBoardView/
 | FZ, CAE | Encrypted files need your key. |
 | XZZPCB | Needs your key. |
 | Altium text PCB | |
-| KiCad `.kicad_pcb` | Pads, nets, outline, traces and vias; no copper areas. |
+| KiCad `.kicad_pcb` | Pads, nets, outline, traces, vias and filled zones. |
 | Eagle `.brd` | XML only (Eagle 6 and later); no copper areas. |
 | Tebo-ICT View `.tvw` | No copper areas. A rectangle around the pins stands in for the outline. |
 | BoardView `.bv` | Access 2000 or later databases; Access 97 is not supported. |

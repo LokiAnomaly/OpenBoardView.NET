@@ -61,6 +61,7 @@ public sealed class BoardFile
     public bool ShowAllLayers { get; set; }
     public List<Trace> Traces { get; } = [];
     public List<Via> Vias { get; } = [];
+    public List<CopperArea> Areas { get; } = [];
 
     /// <summary>The place of a copper layer, which is added if it is new.</summary>
     internal int LayerOf(string name, Side side)
