@@ -15,7 +15,7 @@ using OpenBoardView.Desktop;
 namespace OpenBoardView.Mobile;
 
 /// <summary>The board fills the screen: search above it, pins in a sheet, everything else in a drawer.</summary>
-public class MainView : UserControl
+public partial class MainView : UserControl
 {
     private readonly BoardView _view = new();
     private readonly MdNavigationDrawer _drawer = new() { IsModal = true, DrawerWidth = 320 };
@@ -145,11 +145,14 @@ public class MainView : UserControl
         _window = TopLevel.GetTopLevel(this);
         if (_window is not null) _window.BackRequested += Back;
         ApplyOptions(); // the theme is only certain once the view is on screen
+        MainActivity.IncomingArrived += OpenIncoming;
+        OpenIncoming(); // the app may have been started by opening a file
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         if (_window is not null) _window.BackRequested -= Back;
+        MainActivity.IncomingArrived -= OpenIncoming;
         _window = null;
         base.OnDetachedFromVisualTree(e);
     }
@@ -424,7 +427,6 @@ public class MainView : UserControl
 
     private async void Open()
     {
-        var folder = Path.Combine(Path.GetTempPath(), "board");
         try
         {
             if (TopLevel.GetTopLevel(this) is not { } window) return;
@@ -432,15 +434,31 @@ public class MainView : UserControl
             var files = await window.StorageProvider.OpenFilePickerAsync(
                 new FilePickerOpenOptions { Title = "Open a board file" });
             if (files.Count == 0) return;
-            // The readers want a file, and go by its extension; what the picker gives may be neither.
+            await OpenCopy(files[0].Name, files[0].OpenReadAsync);
+        }
+        catch (Exception e) // a damaged file must not close the app
+        {
+            Say($"Could not open the file: {e.Message}");
+        }
+    }
+
+    /// <summary>Loads a board from a copy: the readers want a file, and what another app gives may not be one.</summary>
+    private async Task OpenCopy(string name, Func<Task<Stream>> read)
+    {
+        name = Path.GetFileName(name);
+        if (name is "" or "." or "..") name = "board";
+        // A folder each, as a second file can arrive while one is still loading.
+        var folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
             Directory.CreateDirectory(folder);
-            var path = Path.Combine(folder, Path.GetFileName(files[0].Name));
-            await using (var from = await files[0].OpenReadAsync())
+            var path = Path.Combine(folder, name);
+            await using (var from = await read())
             await using (var to = File.Create(path))
                 await from.CopyToAsync(to);
             await Load(path);
         }
-        catch (Exception e) // a damaged file must not close the app
+        catch (Exception e)
         {
             Say($"Could not open the file: {e.Message}");
         }

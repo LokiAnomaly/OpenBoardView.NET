@@ -89,7 +89,8 @@ parts or nets, tap a pin to list its net and jump along it or on through a resis
 and which copper layers, and look at either side, both, or side by side. The last eight files opened are listed in the
 menu; the app keeps a copy of each, left out of Android's backup. It has no notes, readings, keys for encrypted files or
 PDF link, and cannot open split ASC boards. It follows the phone's light or dark theme and, from Android 12, its
-colours. Android 7 or later.
+colours. Board files can be opened from other apps with "Open with", or shared to it where that app hides their names;
+zips are only opened from inside the app. Android 7 or later.
 
 The build workflow makes the APK (`OpenBoardView-android`). It is signed with a throwaway key, so uninstall the old
 one before installing a newer build.
