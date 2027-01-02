@@ -18,22 +18,39 @@ public static class Searcher
     };
 
     /// <param name="details">Also look at the manufacturer's code.</param>
+    /// <param name="limit">With a limit, the best matches come first, so that an exact one is never cut off.</param>
     public static IReadOnlyList<Component> Parts(Board board, string query, SearchMode mode, bool details,
-        int limit = int.MaxValue) => query.Length == 0 ? [] : board.Components
-        .Where(c => !c.IsTestPads && (Matches(c.Name, query, mode) ||
-                                      details && Matches(c.Part.ManufacturerCode ?? "", query, mode)))
-        .Take(limit)
-        .ToList();
+        int limit = int.MaxValue)
+    {
+        if (query.Length == 0) return [];
+        var found = board.Components.Where(c => !c.IsTestPads && (Matches(c.Name, query, mode) ||
+            details && Matches(c.Part.ManufacturerCode ?? "", query, mode)));
+        if (limit != int.MaxValue)
+            found = found.OrderBy(c => Closeness(c.Name, query)).ThenBy(c => c.Name, NaturalOrder.Instance).Take(limit);
+        return found.ToList();
+    }
 
     /// <param name="details">Also look at the names and numbers of the net's pins.</param>
+    /// <param name="limit">With a limit, the best matches come first, so that an exact one is never cut off.</param>
     public static IReadOnlyList<string> Nets(Board board, string query, SearchMode mode, bool details,
-        int limit = int.MaxValue) => query.Length == 0 ? [] : board.Nets
-        .Where(n => Matches(n.Key, query, mode) ||
-                    details && n.Any(p => Matches(p.Name ?? "", query, mode) || Matches(p.Number ?? "", query, mode)))
-        .Select(n => n.Key)
-        .OrderBy(n => n, NaturalOrder.Instance)
-        .Take(limit)
-        .ToList();
+        int limit = int.MaxValue)
+    {
+        if (query.Length == 0) return [];
+        var found = board.Nets
+            .Where(n => Matches(n.Key, query, mode) ||
+                        details && n.Any(p => Matches(p.Name ?? "", query, mode) || Matches(p.Number ?? "", query, mode)))
+            .Select(n => n.Key);
+        found = limit == int.MaxValue
+            ? found.OrderBy(n => n, NaturalOrder.Instance)
+            : found.OrderBy(n => Closeness(n, query)).ThenBy(n => n, NaturalOrder.Instance).Take(limit);
+        return found.ToList();
+    }
+
+    /// <summary>The exact name, then names starting with what was typed, names holding it, and the rest.</summary>
+    private static int Closeness(string name, string query) =>
+        name.Equals(query, StringComparison.OrdinalIgnoreCase) ? 0
+        : Matches(name, query, SearchMode.Prefix) ? 1
+        : Matches(name, query, SearchMode.Substring) ? 2 : 3;
 
     /// <summary>
     /// Parts and nets to pick from as a name is typed: the exact name first, then names starting with it,

@@ -426,6 +426,51 @@ Check("local paths and the board's own share are allowed",
         !new PartShape([new(0, 0), new(10, 10), new(0, 20), new(-10, 10)], [], 7, null).Upright);
 }
 
+{
+    var crowded = new BoardFile();
+    var names = Enumerable.Range(100, 60).Select(i => $"R{i}").Append("XR1").Append("R1").ToList();
+    for (var i = 0; i < names.Count; i++)
+    {
+        crowded.Parts.Add(new Part { Name = names[i] });
+        crowded.Pins.Add(new Pin { Part = i + 1, Position = new(i * 100, 0), Net = $"N{names[i]}" });
+    }
+    crowded.Pins.Add(new Pin { Part = 1, Position = new(0, 50), Net = "R1" });
+    var many = new Board(crowded);
+    var listed = Searcher.Parts(many, "r1", SearchMode.Substring, false, 30).Select(p => p.Name).ToList();
+    Check("a short list of matches has the exact name first", listed.Count == 30 && listed[0] == "R1" && listed[1] == "R100");
+    Check("the same for nets", Searcher.Nets(many, "R1", SearchMode.Substring, false, 30)[0] == "R1");
+
+    var turned = new ViewTransform { SideBySide = true };
+    turned.Resize(800, 600);
+    turned.Rotate();
+    turned.Mirror();
+    turned.Flip();
+    var upright = turned.Upright();
+    Check("a new board is shown from the top, not turned", !upright.BottomSide && !upright.Mirrored &&
+        upright.Rotation == 0 && upright.SideBySide && upright.Width == 800 && upright.Height == 600);
+
+    string[] before = ["a", "b", "c", "d"];
+    Check("boards out of reach stay where they were in the tab list",
+        string.Join("", SavedTabs.Keeping(before, ["a", "d", "e"], ["b", "c"])) == "abcde" &&
+        string.Join("", SavedTabs.Keeping(before, [], ["a", "c"])) == "ac" &&
+        string.Join("", SavedTabs.Keeping(before, ["c", "a"], ["b"])) == "cab");
+    var here = Path.GetTempFileName();
+    Check("only a board whose folder is gone is out of reach",
+        !SavedTabs.OutOfReach(here) &&
+        !SavedTabs.OutOfReach(Path.Combine(Path.GetTempPath(), "gone.brd")) &&
+        SavedTabs.OutOfReach(Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "gone.brd")));
+    File.Delete(here);
+
+    var repair = new RepairData();
+    repair.SetReading("+3V3", new(Voltage: "3.3", Diode: "450"));
+    repair.SetNow("+3V3", new(Voltage: "1.2", Diode: "455"));
+    repair.SetNow("<X>", new(Voltage: "5"));
+    var report = RepairReport.Html("b", DateTime.Now, [], repair, []);
+    Check("the report marks measured values that differ",
+        report.Contains("<td>3.3</td><td class=\"differs\">1.2</td>") && report.Contains("<td>450</td><td>455</td>") &&
+        report.Contains("<td>&lt;X&gt;</td>"));
+}
+
 static bool Rejects(Action load, string message)
 {
     try { load(); return false; }

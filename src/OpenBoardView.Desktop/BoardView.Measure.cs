@@ -9,6 +9,8 @@ public sealed partial class BoardView
 {
     private bool _measuring;
     private (double X, double Y)? _from, _to;
+    /// <summary>The board point under the pointer while the second point is being chosen.</summary>
+    private (double X, double Y)? _measureEnd;
     private static readonly IPen MeasurePen = new Pen(Brushes.Magenta, 2);
 
     public bool Measuring
@@ -33,7 +35,7 @@ public sealed partial class BoardView
     private void DrawMeasure(DrawingContext context)
     {
         if (_from is not { } from) return;
-        (double X, double Y)? end = _to ?? (_pointer is { } at ? MeasurePoint(at) : null);
+        var end = _to ?? _measureEnd;
         var start = Screen(from.X, from.Y);
         context.DrawEllipse(null, MeasurePen, start, 4, 4);
         if (end is not { } to) return;

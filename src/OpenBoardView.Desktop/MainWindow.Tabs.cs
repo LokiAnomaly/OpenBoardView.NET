@@ -21,11 +21,17 @@ public partial class MainWindow
 
     /// <summary>Set while last time's boards are still being read, when the list of tabs is not complete.</summary>
     private bool _restoring;
+    /// <summary>Last time's boards that cannot be reached now, which stay on the list, and that list.</summary>
+    private readonly HashSet<string> _away = [];
+    private List<string> _before = [];
 
     private void KeepTabs()
     {
         if (_restoring) return; // what was kept last time stays
-        _settings.OpenTabs = _settings.ReopenTabs ? _tabs.Select(t => t.Path).ToList() : [];
+        if (!_settings.ReopenTabs) _away.Clear(); // switching it off forgets them
+        _settings.OpenTabs = _settings.ReopenTabs
+            ? SavedTabs.Keeping(_before, _tabs.Select(t => t.Path).ToList(), _away)
+            : [];
         _settings.ActiveTab = _settings.ReopenTabs ? _tab?.Path : null;
     }
 
@@ -41,6 +47,7 @@ public partial class MainWindow
         var failed = new List<string>();
         var loaded = false;
         _restoring = saved.Count > 0;
+        _before = saved;
 
         if (first is not null)
         {
@@ -54,6 +61,7 @@ public partial class MainWindow
             if (!await LoadBoard(path, remember: false, show: false)) failed.Add(Info.Text ?? path);
         }
         if (_closed) return false;
+        _away.UnionWith(saved.Where(p => _tabs.All(t => t.Path != p) && SavedTabs.OutOfReach(p)));
 
         // The tabs go back in the order they were in; ones opened meanwhile come after.
         var order = _tabs.OrderBy(t => saved.IndexOf(t.Path) is var at and >= 0 ? at : int.MaxValue).ToList();
@@ -68,12 +76,15 @@ public partial class MainWindow
 
     private void ShowTab(BoardTab tab)
     {
-        if (_tab is not null && _tab != tab) _tab.State = View.SaveState();
+        _showRequest++; // a board still being read no longer comes to the front by itself
+        // Also for the tab already in front, as setting the board again clears what the view holds.
+        if (_tab is not null) _tab.State = View.SaveState();
         _tab = tab;
         var board = tab.Board;
         View.Board = board;
         View.Differences = tab.Comparison is { } c ? c.Diff.Outlines(c.IsNewer) : new Dictionary<string, DiffKind>();
         if (tab.State is { } state) View.RestoreState(state);
+        else View.ResetOrientation(); // not turned the way the board before it was
         Title = $"{Path.GetFileName(tab.Path)} - OpenBoardView";
         Status.Text = $"{board.Components.Count(c => !c.IsTestPads)} parts\n{board.Pins.Count} pins";
         Info.Text = tab.Warnings;

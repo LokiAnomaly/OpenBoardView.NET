@@ -223,6 +223,14 @@ public sealed partial class BoardView : Control
     }
 
     public void Fit() { _needsFit = true; InvalidateVisual(); }
+
+    /// <summary>Top side, neither turned nor mirrored, and fitted to the window.</summary>
+    public void ResetOrientation()
+    {
+        _view = _view.Upright();
+        _needsFit = true;
+        ForgetHover();
+    }
     /// <param name="shift">Does the opposite of the "flip around the pointer" setting.</param>
     public void Flip(bool shift = false)
     {
@@ -442,6 +450,8 @@ public sealed partial class BoardView : Control
         if (area.Width <= 0 || area.Height <= 0) return;
         _view.Resize(area.Width, area.Height);
         if (_needsFit) { _view.Fit(_board.Bounds); _needsFit = false; }
+        // Found once for the whole window: within one half, the pointer would be read as if it were in that half.
+        _measureEnd = _measuring && _from is not null && _to is null && _pointer is { } over ? MeasurePoint(over) : null;
 
         if (!_view.SideBySide) DrawBoard(context, area);
         else

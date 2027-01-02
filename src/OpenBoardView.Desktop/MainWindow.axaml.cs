@@ -172,7 +172,9 @@ public partial class MainWindow : Window
                     FillTabs();
                 }
             }
+            _away.Remove(path); // back in reach, and closing it now should stick
             if (request == _showRequest) ShowTab(tab);
+            else if (show) Info.Text = $"{Path.GetFileName(path)} is open in a tab.";
             if (remember && !_smokeTest) Remember(path);
             return true;
         }
@@ -448,6 +450,7 @@ public partial class MainWindow : Window
 
     private void EditNote(NoteTarget target)
     {
+        _showRequest++; // a board that finishes loading must not take the note away
         _note = target;
         NoteTitle.Text = string.Join("  ", new[] { target.Existing is null ? "New note" : "Note", target.Part,
             target.Pin.Length > 0 ? $"pin {target.Pin}" : "", target.Net }.Where(t => t.Length > 0));

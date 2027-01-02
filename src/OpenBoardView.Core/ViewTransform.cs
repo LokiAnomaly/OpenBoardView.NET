@@ -21,6 +21,12 @@ public sealed class ViewTransform
 
     public ViewTransform Clone() => (ViewTransform)MemberwiseClone();
 
+    /// <summary>A view of the top side, not turned, of the same size and with the same way of showing sides.</summary>
+    public ViewTransform Upright() => new()
+    {
+        Width = Width, Height = Height, FlipVertically = FlipVertically, BothSides = BothSides, SideBySide = SideBySide,
+    };
+
     public void Resize(double width, double height) => (Width, Height) = (width, height);
 
     public void Fit(Bounds b)
