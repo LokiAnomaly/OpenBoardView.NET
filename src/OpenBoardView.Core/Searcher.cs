@@ -2,6 +2,11 @@ namespace OpenBoardView.Core;
 
 public enum SearchMode { Substring, Prefix, Whole }
 
+public enum FindKind { All, Parts, Nets }
+
+/// <summary>A part or a net in a list to pick from.</summary>
+public sealed record Hit(string Name, bool IsNet, string Detail);
+
 /// <summary>The original's part and net search, with its "did you mean" suggestions.</summary>
 public static class Searcher
 {
@@ -29,6 +34,52 @@ public static class Searcher
         .OrderBy(n => n, NaturalOrder.Instance)
         .Take(limit)
         .ToList();
+
+    /// <summary>
+    /// Parts and nets to pick from as a name is typed: the exact name first, then names starting with it,
+    /// names containing it, and parts by their manufacturer's code. Everything when nothing is typed.
+    /// </summary>
+    public static IReadOnlyList<Hit> Lookup(Board board, string query, FindKind kind)
+    {
+        int Rank(string name) =>
+            name.Equals(query, StringComparison.OrdinalIgnoreCase) && query.Length > 0 ? 0
+            : Matches(name, query, SearchMode.Prefix) ? 1
+            : Matches(name, query, SearchMode.Substring) ? 2 : 4;
+
+        var parts = kind == FindKind.Nets ? [] : board.Components.Where(c => !c.IsTestPads)
+            .Select(c => (Rank: Rank(c.Name) is var rank && rank == 4 &&
+                                Matches(c.Part.ManufacturerCode ?? "", query, SearchMode.Substring) ? 3 : rank,
+                Hit: Of(c)));
+        var nets = kind == FindKind.Parts ? [] : board.Nets
+            .Select(n => (Rank: Rank(n.Key), Hit: Of(n)));
+
+        return parts.Concat(nets)
+            .Where(h => h.Rank < 4)
+            .OrderBy(h => h.Rank)
+            .ThenBy(h => h.Hit.IsNet)
+            .ThenBy(h => h.Hit.Name, NaturalOrder.Instance)
+            .Select(h => h.Hit)
+            .ToList();
+    }
+
+    /// <summary>For a name that turned up nothing: the parts and nets spelled nearly like it.</summary>
+    public static IReadOnlyList<Hit> Near(Board board, string query, FindKind kind)
+    {
+        var parts = kind == FindKind.Nets ? []
+            : Suggest(board.Components.Where(c => !c.IsTestPads).Select(c => c.Name), query)
+                .Select(name => Of(board.FindComponent(name)!));
+        var nets = kind == FindKind.Parts ? []
+            : Suggest(board.Nets.Select(n => n.Key), query).Select(name => new Hit(name, true, $"Net \u00b7 {Count(board.Nets[name].Count())}"));
+        return parts.Concat(nets).ToList();
+    }
+
+    private static Hit Of(Component part) => new(part.Name, false,
+        $"Part \u00b7 {Count(part.Pins.Count)} \u00b7 {(part.Part.Side == Side.Both ? "both sides" : part.Part.Side.ToString().ToLowerInvariant())}" +
+        (string.IsNullOrEmpty(part.Part.ManufacturerCode) ? "" : $" \u00b7 {part.Part.ManufacturerCode}"));
+
+    private static Hit Of(IGrouping<string, Pin> net) => new(net.Key, true, $"Net \u00b7 {Count(net.Count())}");
+
+    private static string Count(int pins) => pins == 1 ? "1 pin" : $"{pins} pins";
 
     private const int Threshold = 3;
 

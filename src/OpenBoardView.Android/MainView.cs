@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -23,10 +24,17 @@ public class MainView : UserControl
     private readonly MdSegmentedButtonGroup _sides = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     private readonly MdButton _flip = new() { Variant = MdButtonVariant.Tonal, MinWidth = 88 };
     private bool _showingSides;
+    private readonly SearchPanel _results = new();
+    private readonly StackPanel _recentList = new() { Spacing = 4 };
+    // Kept out of Android's cloud backup: board files are often not meant to leave the phone.
+    private readonly RecentCopies _recent = new(
+        Path.Combine(global::Android.App.Application.Context.NoBackupFilesDir!.AbsolutePath, "recent"));
+    private TopLevel? _window;
 
     public MainView()
     {
         var sheet = new PinSheet(_view);
+        var sheetHolder = new Decorator { Child = sheet }; // hides the sheet while searching, whatever it holds
 
         // Search bar, with the menu in it.
         var menu = Icon(MdSymbolsLite.Menu, () =>
@@ -40,6 +48,23 @@ public class MainView : UserControl
         _search.LeadingContent = menu;
         _search.TrailingContent = find;
         _search.SearchSubmitted += (_, _) => Find();
+        // The menu and search buttons are inside the bar, so their focus passes through here too.
+        _search.GotFocus += (_, e) =>
+        {
+            if (ReferenceEquals(e.Source, _search)) Suggest();
+        };
+        _search.TextChanged += (_, _) =>
+        {
+            if (_results.IsVisible || _search.IsFocused) Suggest();
+        };
+        _results.Margin = new Thickness(8, 72, 8, 8);
+        _results.MaxWidth = 560;
+        _results.Picked += hit => Dispatcher.UIThread.Post(() => Pick(hit)); // the list is still handling the tap
+        _results.Closed += CloseResults;
+        _results.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty) sheetHolder.IsVisible = !_results.IsVisible;
+        };
         _search.VerticalAlignment = VerticalAlignment.Top;
         _search.Margin = new Thickness(8);
         _search.MaxWidth = 560;
@@ -70,9 +95,10 @@ public class MainView : UserControl
         board.Children.Add(_search);
         board.Children.Add(note);
         board.Children.Add(quick);
+        board.Children.Add(_results);
 
         var page = new DockPanel();
-        page.Children.Add(sheet);
+        page.Children.Add(sheetHolder);
         page.Children.Add(board);
 
         _drawer.Content = page;
@@ -83,7 +109,7 @@ public class MainView : UserControl
         SizeChanged += (_, e) =>
         {
             var wide = e.NewSize.Width > e.NewSize.Height;
-            DockPanel.SetDock(sheet, wide ? Dock.Right : Dock.Bottom);
+            DockPanel.SetDock(sheetHolder, wide ? Dock.Right : Dock.Bottom);
             sheet.Width = wide ? Math.Min(320, e.NewSize.Width * 0.4) : double.NaN;
             sheet.Height = wide ? double.NaN : e.NewSize.Height * 0.4;
             sheet.CornerRadius = wide ? new CornerRadius(20, 0, 0, 20) : new CornerRadius(20, 20, 0, 0);
@@ -102,6 +128,48 @@ public class MainView : UserControl
         });
         _view.SideChanged += ShowSides;
         ShowSides();
+        ShowRecent();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _window = TopLevel.GetTopLevel(this);
+        if (_window is not null) _window.BackRequested += Back;
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        if (_window is not null) _window.BackRequested -= Back;
+        _window = null;
+        base.OnDetachedFromVisualTree(e);
+    }
+
+    /// <summary>The back button closes what is open over the board before it leaves the app.</summary>
+    private void Back(object? sender, RoutedEventArgs e)
+    {
+        if (_drawer.IsOpen) _drawer.IsOpen = false;
+        else if (_results.IsVisible) CloseResults();
+        else return;
+        e.Handled = true;
+    }
+
+    private void Suggest(FindKind? kind = null)
+    {
+        if (_view.Board is { } board) _results.Show(board, _search.Text?.Trim() ?? "", kind);
+    }
+
+    private void CloseResults()
+    {
+        _view.Focus(); // puts the keyboard away
+        _results.Hide();
+    }
+
+    private void Pick(Hit hit)
+    {
+        CloseResults();
+        if (hit.IsNet) _view.FindNet(hit.Name);
+        else _view.FindPart(hit.Name);
     }
 
     private static MdIconButton Icon(string glyph, Action click)
@@ -129,6 +197,8 @@ public class MainView : UserControl
         items.Children.Add(new TextBlock { Text = "OpenBoardView.NET", FontSize = 20 });
         items.Children.Add(_file);
         Add("Open board", MdButtonVariant.Filled, Open);
+        Add("Browse parts", MdButtonVariant.Tonal, () => Browse(FindKind.Parts));
+        Add("Browse nets", MdButtonVariant.Tonal, () => Browse(FindKind.Nets));
 
         items.Children.Add(new TextBlock { Text = "View", Margin = new Thickness(0, 12, 0, 0) });
         foreach (var name in new[] { "Top", "Bottom", "Both", "Split" })
@@ -155,6 +225,7 @@ public class MainView : UserControl
         Add("Rotate", MdButtonVariant.Tonal, () => _view.Rotate());
         Add("Mirror", MdButtonVariant.Tonal, _view.Mirror);
         Add("Clear selection", MdButtonVariant.Text, _view.ClearSelection);
+        items.Children.Add(_recentList);
         return new ScrollViewer { Content = items };
     }
 
@@ -169,9 +240,57 @@ public class MainView : UserControl
     private void Find()
     {
         var name = _search.Text?.Trim() ?? "";
-        if (name.Length == 0) return;
-        _view.Focus(); // puts the keyboard away
-        if (!_view.Find(name)) Say($"No part or net named \"{name}\".");
+        if (_view.Board is not { } board) return;
+        if (name.Length > 0 && _view.Find(name))
+        {
+            CloseResults();
+            return;
+        }
+        // Not a whole name: go to the only match, or leave the matches up to choose from.
+        var hits = name.Length > 0 ? Searcher.Lookup(board, name, FindKind.All) : [];
+        if (hits.Count == 1) Pick(hits[0]);
+        else Suggest();
+    }
+
+    /// <summary>All the parts or all the nets, without the keyboard.</summary>
+    private void Browse(FindKind kind)
+    {
+        if (_view.Board is null)
+        {
+            Say("Open a board first.");
+            return;
+        }
+        _search.Text = "";
+        Suggest(kind);
+    }
+
+    private void ShowRecent()
+    {
+        _recentList.Children.Clear();
+        var files = _recent.List();
+        if (files.Count == 0) return;
+        _recentList.Children.Add(new TextBlock { Text = "Recent", Margin = new Thickness(0, 12, 0, 0) });
+        MdButton Row(string text, Action click)
+        {
+            var button = new MdButton
+            {
+                Content = new TextBlock { Text = text, TextTrimming = TextTrimming.CharacterEllipsis },
+                Variant = MdButtonVariant.Text, HorizontalAlignment = HorizontalAlignment.Stretch,
+            };
+            button.Click += (_, _) =>
+            {
+                _drawer.IsOpen = false;
+                click();
+            };
+            _recentList.Children.Add(button);
+            return button;
+        }
+        foreach (var path in files) Row(Path.GetFileName(path), () => Load(path));
+        Row("Clear recent files", () =>
+        {
+            _recent.Clear();
+            ShowRecent();
+        });
     }
 
     private void Say(string text)
@@ -190,23 +309,13 @@ public class MainView : UserControl
             var files = await window.StorageProvider.OpenFilePickerAsync(
                 new FilePickerOpenOptions { Title = "Open a board file" });
             if (files.Count == 0) return;
-            Say($"Opening {files[0].Name}…");
-
             // The readers want a file, and go by its extension; what the picker gives may be neither.
             Directory.CreateDirectory(folder);
             var path = Path.Combine(folder, Path.GetFileName(files[0].Name));
             await using (var from = await files[0].OpenReadAsync())
             await using (var to = File.Create(path))
                 await from.CopyToAsync(to);
-
-            var (board, warnings) = await Task.Run(() =>
-            {
-                var file = BoardLoader.Load(path);
-                return (new Board(file), string.Join(" ", file.Warnings));
-            });
-            _view.Board = board;
-            _file.Text = $"{files[0].Name}\n{board.Components.Count(c => !c.IsTestPads)} parts, {board.Nets.Count} nets";
-            Say(warnings.Length > 0 ? warnings : files[0].Name);
+            await Load(path);
         }
         catch (Exception e) // a damaged file must not close the app
         {
@@ -216,6 +325,40 @@ public class MainView : UserControl
         {
             try { if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true); }
             catch (IOException) { }
+        }
+    }
+
+    private async Task Load(string path)
+    {
+        var name = Path.GetFileName(path);
+        try
+        {
+            Say($"Opening {name}…");
+            var (board, warnings) = await Task.Run(() =>
+            {
+                var file = BoardLoader.Load(path);
+                return (new Board(file), string.Join(" ", file.Warnings));
+            });
+            CloseResults();
+            _search.Text = "";
+            _view.Board = board;
+            _file.Text = $"{name}\n{board.Components.Count(c => !c.IsTestPads)} parts, {board.Nets.Count} nets";
+            Say(warnings.Length > 0 ? warnings : name);
+        }
+        catch (Exception e) // a damaged file must not close the app
+        {
+            Say($"Could not open the file: {e.Message}");
+            return;
+        }
+
+        try
+        {
+            _recent.Keep(path);
+            ShowRecent();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // The board is open; it is only missing from the list, as when storage is full.
         }
     }
 }

@@ -695,4 +695,46 @@ Check("long lists keep a useful height without room", SpaceShare.Split(100, [500
     Check("side by side: zoom and drag follow the half used", follows);
 }
 
+{
+    var found = new Board(BoardLoader.Load(Path.Combine(samples, "demo.brd2")));
+    var everything = Searcher.Lookup(found, "", FindKind.All);
+    Check("lookup lists everything, parts first",
+        everything.Count == found.PartList().Count + found.NetList().Count && !everything[0].IsNet && everything[^1].IsNet);
+    Check("lookup keeps to the kind asked for",
+        Searcher.Lookup(found, "", FindKind.Parts).All(h => !h.IsNet) && Searcher.Lookup(found, "", FindKind.Nets).All(h => h.IsNet));
+    Check("lookup puts the exact name first",
+        Searcher.Lookup(found, "gnd", FindKind.All)[0] is { IsNet: true, Name: "GND" } &&
+        Searcher.Lookup(found, "u1", FindKind.All)[0] is { IsNet: false, Name: "U1" });
+    Check("lookup finds nothing for nonsense", Searcher.Lookup(found, "qqqqqqqq", FindKind.All).Count == 0 &&
+        Searcher.Near(found, "qqqqqqqq", FindKind.All).Count == 0);
+    Check("near names offered for a typo", Searcher.Near(found, "GNF", FindKind.All).Any(h => h is { IsNet: true, Name: "GND" }));
+
+    var kept = Directory.CreateTempSubdirectory().FullName;
+    try
+    {
+        var store = new RecentCopies(Path.Combine(kept, "recent"), 2);
+        Check("no recent files yet", store.List().Count == 0);
+        string Make(string name, string text)
+        {
+            var path = Path.Combine(kept, name);
+            File.WriteAllText(path, text);
+            return path;
+        }
+        IEnumerable<string> Names() => store.List().Select(p => Path.GetFileName(p));
+        store.Keep(Make("a.brd", "a"));
+        store.Keep(Make("b.brd", "b"));
+        Check("recent files, newest first", Names().SequenceEqual(["b.brd", "a.brd"]));
+        store.Keep(store.List()[1]);
+        Check("opening a recent file again moves it up", Names().SequenceEqual(["a.brd", "b.brd"]) &&
+            File.ReadAllText(store.List()[0]) == "a");
+        store.Keep(Make("c.brd", "c"));
+        Check("only so many are kept", Names().SequenceEqual(["c.brd", "a.brd"]));
+        store.Keep(Make("c.brd", "changed"));
+        Check("another file of the same name is kept too", Names().SequenceEqual(["c.brd", "c.brd"]));
+        store.Clear();
+        Check("recent files cleared", store.List().Count == 0);
+    }
+    finally { Directory.Delete(kept, recursive: true); }
+}
+
 return failed == 0 ? 0 : 1;
