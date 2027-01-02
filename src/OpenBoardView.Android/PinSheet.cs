@@ -14,6 +14,8 @@ public class PinSheet : Border
     /// <summary>Ground has thousands of pins, far more than anyone scrolls through.</summary>
     private const int Most = 200;
 
+    private const int MostLinks = 8;
+
     private readonly BoardView _view;
     private readonly TextBlock _title = new() { FontSize = 16, FontWeight = FontWeight.Medium, TextWrapping = TextWrapping.Wrap };
     private readonly TextBlock _note = new() { FontSize = 12, Opacity = 0.75, TextWrapping = TextWrapping.Wrap };
@@ -53,6 +55,7 @@ public class PinSheet : Border
         _list.SelectionChanged += (_, _) =>
         {
             if (_list.SelectedItem is MdListItem { Tag: Pin pin }) _view.JumpTo(pin);
+            else if (_list.SelectedItem is MdListItem { Tag: string next }) _view.FindNet(next);
         };
     }
 
@@ -89,6 +92,16 @@ public class PinSheet : Border
         _title.Text = ofPart ? part!.Name : net;
         _note.Text = rows.Count > Most ? $"{rows.Count} pins, the first {Most} listed" : $"{rows.Count} pins";
         _list.Items.Clear();
+        // Where the net probably goes on to, above the pins: it is what is looked for when tracing a fault.
+        if (!ofPart)
+            foreach (var link in board.SeriesLinks(net!).GroupBy(l => l.Net, StringComparer.OrdinalIgnoreCase).Take(MostLinks))
+                _list.Items.Add(new MdListItem
+                {
+                    Headline = $"\u2192 {link.Key}",
+                    SupportingText = $"May continue here, through {string.Join(", ", link.Select(l => l.Through.Name).Take(3))}" +
+                                     (link.Count() > 3 ? ", \u2026" : ""),
+                    Tag = link.Key,
+                });
         foreach (var row in rows.Take(Most))
             _list.Items.Add(new MdListItem { Headline = row.Head, SupportingText = row.Text, Tag = row.Pin });
     }

@@ -85,9 +85,10 @@ Keys are entered under **Settings**.
 ## Android (early)
 
 A viewer only, in Material 3: open a board, pan and pinch to zoom, search with matches listed as you type, browse all
-parts or nets, tap a pin to list its net and jump along it, and look at either side, both, or side by side. The last
-eight files opened are listed in the menu; the app keeps a copy of each, left out of Android's backup. It has no notes, readings, keys for encrypted files or PDF link, and cannot open split ASC
-boards. Android 7 or later.
+parts or nets, tap a pin to list its net and jump along it or on through a resistor, coil or fuse, choose what is shown
+and which copper layers, and look at either side, both, or side by side. The last eight files opened are listed in the
+menu; the app keeps a copy of each, left out of Android's backup. It has no notes, readings, keys for encrypted files or
+PDF link, and cannot open split ASC boards. Android 7 or later.
 
 The build workflow makes the APK (`OpenBoardView-android`). It is signed with a throwaway key, so uninstall the old
 one before installing a newer build.

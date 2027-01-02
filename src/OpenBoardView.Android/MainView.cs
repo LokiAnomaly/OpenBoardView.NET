@@ -30,9 +30,14 @@ public class MainView : UserControl
     private readonly RecentCopies _recent = new(
         Path.Combine(global::Android.App.Application.Context.NoBackupFilesDir!.AbsolutePath, "recent"));
     private TopLevel? _window;
+    private readonly StackPanel _optionList = new() { Spacing = 4, IsVisible = false };
+    private readonly string _optionsFile = Path.Combine(
+        System.Environment.GetFolderPath(System.Environment.SpecialFolder.LocalApplicationData), "view.txt");
+    private ViewOptions _options = new();
 
     public MainView()
     {
+        LoadOptions();
         var sheet = new PinSheet(_view);
         var sheetHolder = new Decorator { Child = sheet }; // hides the sheet while searching, whatever it holds
 
@@ -42,6 +47,7 @@ public class MainView : UserControl
             // Closing the drawer gives the focus back to whatever had it. Left in the search bar,
             // that brings up search again after Rotate and the rest.
             _view.Focus();
+            FillOptions(); // the layers shown follow the board and the side
             _drawer.IsOpen = true;
         });
         var find = Icon(MdSymbolsLite.Search, Find);
@@ -225,8 +231,120 @@ public class MainView : UserControl
         Add("Rotate", MdButtonVariant.Tonal, () => _view.Rotate());
         Add("Mirror", MdButtonVariant.Tonal, _view.Mirror);
         Add("Clear selection", MdButtonVariant.Text, _view.ClearSelection);
+
+        var options = new MdButton
+        {
+            Content = "View options", Variant = MdButtonVariant.Outlined, HorizontalAlignment = HorizontalAlignment.Stretch,
+        };
+        options.Click += (_, _) =>
+        {
+            FillOptions();
+            _optionList.IsVisible = !_optionList.IsVisible;
+        };
+        items.Children.Add(options);
+        items.Children.Add(_optionList);
         items.Children.Add(_recentList);
         return new ScrollViewer { Content = items };
+    }
+
+    private void LoadOptions()
+    {
+        try
+        {
+            if (File.Exists(_optionsFile)) _options = ViewOptions.Parse(File.ReadAllText(_optionsFile));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        ApplyOptions();
+    }
+
+    private void SetOption(ViewOption option, bool on)
+    {
+        _options[option] = on;
+        ApplyOptions();
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_optionsFile)!);
+            File.WriteAllText(_optionsFile, _options.ToString());
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // It holds until the app is closed.
+        }
+    }
+
+    private void ApplyOptions()
+    {
+        (_view.ShowPins, _view.ShowPinNames, _view.ShowPartNames, _view.ShowNetWeb) = (_options[ViewOption.Pins],
+            _options[ViewOption.PinNames], _options[ViewOption.PartNames], _options[ViewOption.NetWeb]);
+        (_view.FillParts, _view.FillBoard) = (_options[ViewOption.PartFill], _options[ViewOption.BoardFill]);
+        (_view.ShowTraces, _view.ShowVias, _view.ShowAreas) =
+            (_options[ViewOption.Traces], _options[ViewOption.Vias], _options[ViewOption.Areas]);
+        (_view.ZoomOnNet, _view.PartsOnNet) = (_options[ViewOption.ZoomOnNet], _options[ViewOption.PartsOnNet]);
+        _view.SetColors(BoardColors.For(_options[ViewOption.LightBoard]));
+    }
+
+    /// <summary>The switches, with those for copper only when the board has it.</summary>
+    private void FillOptions()
+    {
+        _optionList.Children.Clear();
+        var board = _view.Board;
+
+        MdSwitch Switch(object label, bool on, Action<bool> set)
+        {
+            var toggle = new MdSwitch { Content = label, IsChecked = on, HorizontalAlignment = HorizontalAlignment.Stretch };
+            toggle.IsCheckedChanged += (_, _) => set(toggle.IsChecked == true);
+            _optionList.Children.Add(toggle);
+            return toggle;
+        }
+        void Option(string label, ViewOption option) => Switch(label, _options[option], on => SetOption(option, on));
+        void Heading(string text) =>
+            _optionList.Children.Add(new TextBlock { Text = text, Opacity = 0.75, Margin = new Thickness(0, 8, 0, 0) });
+
+        Heading("Show");
+        Option("Pins", ViewOption.Pins);
+        Option("Pin names", ViewOption.PinNames);
+        Option("Part names", ViewOption.PartNames);
+        Option("Net web", ViewOption.NetWeb);
+        Option("Filled parts", ViewOption.PartFill);
+        Option("Filled board", ViewOption.BoardFill);
+        Option("Light board colours", ViewOption.LightBoard);
+
+        Heading("Selecting a net");
+        Option("Zooms to it", ViewOption.ZoomOnNet);
+        Option("Highlights its parts", ViewOption.PartsOnNet);
+
+        if (board is null || board.Traces.Count == 0 && board.Vias.Count == 0 && board.Areas.Count == 0) return;
+        Heading("Copper");
+        Option("Traces", ViewOption.Traces);
+        Option("Vias", ViewOption.Vias);
+        if (board.Areas.Count > 0) Option("Filled areas", ViewOption.Areas);
+
+        if (board.Layers.Count == 0) return;
+        Heading("Layers");
+        for (var i = 0; i < board.Layers.Count; i++)
+        {
+            var layer = i;
+            var label = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+            label.Children.Add(new Border
+            {
+                Width = 12, Height = 12, Background = new SolidColorBrush(_view.LayerColor(layer)),
+                VerticalAlignment = VerticalAlignment.Center,
+            });
+            label.Children.Add(new TextBlock { Text = board.Layers[layer].Name });
+            Switch(label, _view.LayerOn(layer), on => _view.SetLayer(layer, on));
+        }
+        void Layers(string text, bool? on)
+        {
+            var button = new MdButton { Content = text, Variant = MdButtonVariant.Text };
+            button.Click += (_, _) =>
+            {
+                _view.SetAllLayers(on);
+                Dispatcher.UIThread.Post(FillOptions); // this button is in the list being filled again
+            };
+            _optionList.Children.Add(button);
+        }
+        Layers("All layers", true);
+        Layers("Follow the side shown", null);
     }
 
     private void ShowSides()

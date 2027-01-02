@@ -737,4 +737,17 @@ Check("long lists keep a useful height without room", SpaceShare.Split(100, [500
     finally { Directory.Delete(kept, recursive: true); }
 }
 
+{
+    var defaults = new ViewOptions();
+    Check("view options: all on but net web and light board", Enum.GetValues<ViewOption>()
+        .All(o => defaults[o] == o is not (ViewOption.NetWeb or ViewOption.LightBoard)));
+    var changed = new ViewOptions();
+    (changed[ViewOption.Pins], changed[ViewOption.LightBoard]) = (false, true);
+    var read = ViewOptions.Parse(changed.ToString());
+    Check("view options survive saving", Enum.GetValues<ViewOption>().All(o => read[o] == changed[o]));
+    var damaged = ViewOptions.Parse("Pins=0\r\nNetWeb=yes\nNonsense=1\n99=1\nVias");
+    Check("view options keep defaults for what cannot be read",
+        !damaged[ViewOption.Pins] && !damaged[ViewOption.NetWeb] && damaged[ViewOption.Vias]);
+}
+
 return failed == 0 ? 0 : 1;
