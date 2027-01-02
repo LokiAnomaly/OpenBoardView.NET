@@ -10,7 +10,7 @@
       <Button Name="MenuButton" DockPanel.Dock="Top" Click="OnToggleSidebar" Background="Transparent" BorderThickness="0"
               Width="40" Height="36" Padding="0" Margin="4,0,0,4" HorizontalAlignment="Left"
               HorizontalContentAlignment="Center" ToolTip.Tip="Collapse or expand the menu">
-        <TextBlock Classes="glyph" Text="&#xE700;"/>
+        <PathIcon Classes="glyph" Data="{StaticResource MenuIcon}"/>
       </Button>
       <Border Name="CountsBox" DockPanel.Dock="Bottom">
         <TextBlock Name="Status" Classes="note label" Margin="12,8"/>
@@ -19,42 +19,42 @@
         <ListBoxItem Classes="page" ToolTip.Tip="Board">
           <Grid ColumnDefinitions="3,8,26,12,*">
             <Border Classes="marker"/>
-            <TextBlock Grid.Column="2" Classes="glyph" Text="&#xE707;"/>
+            <PathIcon Grid.Column="2" Classes="glyph" Data="{StaticResource BoardIcon}"/>
             <TextBlock Grid.Column="4" Classes="label" Text="Board" VerticalAlignment="Center"/>
           </Grid>
         </ListBoxItem>
         <ListBoxItem Classes="page" ToolTip.Tip="Parts">
           <Grid ColumnDefinitions="3,8,26,12,*">
             <Border Classes="marker"/>
-            <TextBlock Grid.Column="2" Classes="glyph" Text="&#xE950;"/>
+            <PathIcon Grid.Column="2" Classes="glyph" Data="{StaticResource PartsIcon}"/>
             <TextBlock Grid.Column="4" Classes="label" Text="Parts" VerticalAlignment="Center"/>
           </Grid>
         </ListBoxItem>
         <ListBoxItem Classes="page" ToolTip.Tip="Nets">
           <Grid ColumnDefinitions="3,8,26,12,*">
             <Border Classes="marker"/>
-            <TextBlock Grid.Column="2" Classes="glyph" Text="&#xE968;"/>
+            <PathIcon Grid.Column="2" Classes="glyph" Data="{StaticResource NetsIcon}"/>
             <TextBlock Grid.Column="4" Classes="label" Text="Nets" VerticalAlignment="Center"/>
           </Grid>
         </ListBoxItem>
         <ListBoxItem Classes="page" ToolTip.Tip="Images &amp; PDF">
           <Grid ColumnDefinitions="3,8,26,12,*">
             <Border Classes="marker"/>
-            <TextBlock Grid.Column="2" Classes="glyph" Text="&#xEB9F;"/>
+            <PathIcon Grid.Column="2" Classes="glyph" Data="{StaticResource ImagesIcon}"/>
             <TextBlock Grid.Column="4" Classes="label" Text="Images &amp; PDF" VerticalAlignment="Center"/>
           </Grid>
         </ListBoxItem>
         <ListBoxItem Classes="page" ToolTip.Tip="Settings">
           <Grid ColumnDefinitions="3,8,26,12,*">
             <Border Classes="marker"/>
-            <TextBlock Grid.Column="2" Classes="glyph" Text="&#xE713;"/>
+            <PathIcon Grid.Column="2" Classes="glyph" Data="{StaticResource SettingsIcon}"/>
             <TextBlock Grid.Column="4" Classes="label" Text="Settings" VerticalAlignment="Center"/>
           </Grid>
         </ListBoxItem>
         <ListBoxItem Classes="page" ToolTip.Tip="About">
           <Grid ColumnDefinitions="3,8,26,12,*">
             <Border Classes="marker"/>
-            <TextBlock Grid.Column="2" Classes="glyph" Text="&#xE946;"/>
+            <PathIcon Grid.Column="2" Classes="glyph" Data="{StaticResource AboutIcon}"/>
             <TextBlock Grid.Column="4" Classes="label" Text="About" VerticalAlignment="Center"/>
           </Grid>
         </ListBoxItem>
