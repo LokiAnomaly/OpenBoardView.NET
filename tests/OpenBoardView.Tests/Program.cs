@@ -627,4 +627,43 @@ Check("long lists keep a useful height without room", SpaceShare.Split(100, [500
     File.Delete(zip);
 }
 
+{
+    var ipc = BoardLoader.Load(Path.Combine(samples, "demo.ipc"));
+    Check("IPC-D-356 parts, pins and vias", ipc.Parts.Count == 4 && ipc.Pins.Count == 7 && ipc.Nails.Count == 1 && ipc.Warnings.Count == 0);
+    Check("IPC-D-356 units, long names and unconnected pins",
+        ipc.Pins[0] is { Position: { X: 100, Y: 200 }, Net: "+3V3", Number: "1", Radius: 15 } &&
+        ipc.Pins[1].Net == "A_VERY_LONG_NET_NAME" && ipc.Pins.Any(p => p.Net == "UNCONNECTED"));
+    Check("IPC-D-356 sides and through holes", ipc.Parts[0].Side == OpenBoardView.Core.Side.Top &&
+        ipc.Parts[1].Side == OpenBoardView.Core.Side.Bottom && ipc.Parts[2] is { Side: OpenBoardView.Core.Side.Both, ThroughHole: true });
+    Check("IPC-D-356 outline", ipc.Segments.Count == 4 && new Board(ipc).Bounds is { Width: 1000, Height: 800 });
+    var metric = OpenBoardView.Core.Formats.IpcReader.Read(System.Text.Encoding.ASCII.GetBytes(
+        "P  UNITS CUST 1\n327GND              R1    -1          A01X-025400Y+050800X0508Y0508\n"));
+    Check("IPC-D-356 metric units", metric.Pins[0] is { Position: { X: -1000, Y: 2000 }, Radius: 10 });
+
+    var both = new ViewTransform { BothSides = true };
+    var shows = both.Shows(OpenBoardView.Core.Side.Top) && both.Shows(OpenBoardView.Core.Side.Bottom);
+    Check("both sides show together", shows && both.Faces(OpenBoardView.Core.Side.Top) && !both.Faces(OpenBoardView.Core.Side.Bottom));
+}
+
+{
+    var split = new ViewTransform { SideBySide = true };
+    split.Resize(800, 600);
+    split.Fit(new Bounds(0, 0, 1000, 500));
+    ViewTransform top = split.Pane(false), bottom = split.Pane(true);
+    Check("side by side: a half each, mirrored", top.ToScreen(500, 250) == (200, 300) && bottom.ToScreen(500, 250) == (600, 300) &&
+        top.ToScreen(600, 250).X > 200 && bottom.ToScreen(600, 250).X < 600 && top.ToScreen(1000, 250).X <= 400);
+    var follows = true;
+    foreach (var x in new[] { 100.0, 700.0 })
+    {
+        var under = split.At(x).ToBoard(x, 100);
+        split.Zoom(1.5, x, 100);
+        var after = split.At(x).ToBoard(x, 100);
+        follows &= Math.Abs(under.X - after.X) < 1e-6 && Math.Abs(under.Y - after.Y) < 1e-6;
+        split.Pan(30, -10, x);
+        var moved = split.At(x).ToScreen(under.X, under.Y);
+        follows &= Math.Abs(moved.X - x - 30) < 1e-6 && Math.Abs(moved.Y - 90) < 1e-6;
+    }
+    Check("side by side: zoom and drag follow the half used", follows);
+}
+
 return failed == 0 ? 0 : 1;

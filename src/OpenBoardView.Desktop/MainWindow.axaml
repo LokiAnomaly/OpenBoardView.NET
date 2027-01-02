@@ -94,7 +94,11 @@
               <ToggleButton Name="TopSideButton" Content="Top" Click="OnTopSide" IsChecked="True" Focusable="False"
                             Margin="0" ToolTip.Tip="Show the top side"/>
               <ToggleButton Name="BottomSideButton" Content="Bottom" Click="OnBottomSide" Focusable="False"
-                            Margin="0,0,16,0" ToolTip.Tip="Show the bottom side"/>
+                            ToolTip.Tip="Show the bottom side"/>
+              <ToggleButton Name="BothSidesButton" Content="Both" Click="OnBothSides" Focusable="False"
+                            ToolTip.Tip="Show top and bottom together, one over the other"/>
+              <ToggleButton Name="SideBySideButton" Content="Side by side" Click="OnSideBySide" Focusable="False"
+                            Margin="0,0,16,0" ToolTip.Tip="Show top and bottom next to each other"/>
               <ToggleButton Name="MeasureButton" Content="Measure" Click="OnMeasure" Focusable="False" Margin="0,0,4,0"
                             ToolTip.Tip="Click two points to get the distance (N)"/>
               <Button Content="Save image" Click="OnSaveImage" ToolTip.Tip="Save this view as a PNG (Ctrl+S)"/>

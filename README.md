@@ -43,6 +43,7 @@ An independent .NET rewrite of [OpenBoardView](https://github.com/OpenBoardView/
 ### Viewing
 
 - Pan, zoom, rotate, flip and mirror, with keyboard controls.
+- Top, bottom, both overlaid with the far side drawn faintly, or side by side with linked pan and zoom.
 - Part outlines, pin names, hover details and the net web. Select a pin to show its net.
 - An info panel with the selected parts and their pins.
 - Copper traces and vias for TVW, GenCAD, KiCad, Eagle and Altium files that contain them, with a switch for each layer. Any layer can be shown from either side, and buttons show all, none or the outer one only.
@@ -69,6 +70,7 @@ An independent .NET rewrite of [OpenBoardView](https://github.com/OpenBoardView/
 | --- | --- |
 | BRD, BRD2, BDV, BVR, BVR3, CST, ASC | |
 | GenCAD and panel `.cad` | |
+| IPC-D-356 and D-356A (`.ipc`, `.356`, `.d356`) | Netlist only: pads, vias and nets, plus the outline if the file has one. No part shapes or copper. |
 | FZ, CAE | Encrypted files need your key. |
 | XZZPCB | Needs your key. |
 | Altium PcbDoc, binary or text | Planes and pours from binary files only. |

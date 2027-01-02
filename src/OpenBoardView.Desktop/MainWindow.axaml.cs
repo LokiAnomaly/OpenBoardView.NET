@@ -166,7 +166,7 @@ public partial class MainWindow : Window
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
             Title = "Open a board file",
-            FileTypeFilter = [new FilePickerFileType("Board files") { Patterns = ["*.zip", "*.brd", "*.brd2", "*.cad", "*.fz", "*.cae", "*.bdv", "*.bvr", "*.bvr3", "*.cst", "*.asc", "*.bom", "*.pcb", "*.pcbdoc", "*.tvw", "*.kicad_pcb", "*.bv"] }, FilePickerFileTypes.All],
+            FileTypeFilter = [new FilePickerFileType("Board files") { Patterns = ["*.zip", "*.brd", "*.brd2", "*.cad", "*.fz", "*.cae", "*.bdv", "*.bvr", "*.bvr3", "*.cst", "*.asc", "*.bom", "*.pcb", "*.pcbdoc", "*.tvw", "*.kicad_pcb", "*.bv", "*.ipc", "*.356", "*.d356", "*.ipc356"] }, FilePickerFileTypes.All],
         });
         if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) LoadBoard(path);
     }
@@ -376,17 +376,23 @@ public partial class MainWindow : Window
     private void OnTopSide(object? sender, RoutedEventArgs e) => View.ShowSide(Side.Top);
     private void OnBottomSide(object? sender, RoutedEventArgs e) => View.ShowSide(Side.Bottom);
 
+    private void OnBothSides(object? sender, RoutedEventArgs e) => View.BothSides = !View.BothSides;
+
+    private void OnSideBySide(object? sender, RoutedEventArgs e) => View.SideBySide = !View.SideBySide;
+
     private void ShowSideButtons()
     {
         // The layer boxes follow the side, unless set by hand.
-        if (View.Board is { Layers.Count: > 0 } && _copperSide != View.BottomSide)
+        if (View.Board is { Layers.Count: > 0 } && _copperSide != (View.BottomSide, View.BothSides || View.SideBySide))
         {
-            _copperSide = View.BottomSide;
+            _copperSide = (View.BottomSide, View.BothSides || View.SideBySide);
             Avalonia.Threading.Dispatcher.UIThread.Post(ShowInfo);
         }
 
-        TopSideButton.IsChecked = !View.BottomSide;
-        BottomSideButton.IsChecked = View.BottomSide;
+        TopSideButton.IsChecked = !View.BothSides && !View.SideBySide && !View.BottomSide;
+        BottomSideButton.IsChecked = !View.BothSides && !View.SideBySide && View.BottomSide;
+        BothSidesButton.IsChecked = View.BothSides;
+        SideBySideButton.IsChecked = View.SideBySide;
     }
     private void OnRotate(object? sender, RoutedEventArgs e) => View.Rotate();
     private void OnMirror(object? sender, RoutedEventArgs e) => View.Mirror();

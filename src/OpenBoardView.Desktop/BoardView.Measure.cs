@@ -21,7 +21,7 @@ public sealed partial class BoardView
 
     /// <summary>A click close to a pin takes the pin's centre.</summary>
     private (double X, double Y) MeasurePoint(Point at) =>
-        PinAt(at) is { } pin ? (pin.Position.X, pin.Position.Y) : _view.ToBoard(at.X, at.Y);
+        PinAt(at) is { } pin ? (pin.Position.X, pin.Position.Y) : _view.At(at.X).ToBoard(at.X, at.Y);
 
     private void AddMeasurePoint(Point at)
     {

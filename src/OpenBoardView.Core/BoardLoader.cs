@@ -15,7 +15,8 @@ public static class BoardLoader
     }
 
     private static readonly string[] InZip =
-        [".brd", ".brd2", ".cad", ".fz", ".cae", ".bdv", ".bvr", ".bvr3", ".cst", ".pcb", ".pcbdoc", ".tvw", ".kicad_pcb", ".bv"];
+        [".brd", ".brd2", ".cad", ".fz", ".cae", ".bdv", ".bvr", ".bvr3", ".cst", ".pcb", ".pcbdoc", ".tvw", ".kicad_pcb", ".bv",
+         ".ipc", ".356", ".d356", ".ipc356"];
 
     /// <summary>Opens the first board in a zip that can be read, without unpacking it to disk.</summary>
     private static BoardFile ReadZip(string path, uint[]? fzKey, uint[]? caeKey, ulong xzzKey)
@@ -60,6 +61,8 @@ public static class BoardLoader
         if (TvwReader.Matches(data)) return TvwReader.Read(data);
         if (BvReader.Matches(data)) return BvReader.Read(data);
         if (KiCadReader.Matches(data)) return KiCadReader.Read(data);
+        // By its fixed columns, before the formats that look for words its net names could hold.
+        if (IpcReader.Matches(data)) return IpcReader.Read(data);
         // Before the other .brd formats, which look for words anywhere in the file.
         if (EagleReader.Matches(data)) return EagleReader.Read(data);
         if (GenCadReader.Matches(data)) return GenCadReader.Read(data);

@@ -76,7 +76,7 @@ public partial class MainWindow
 
     private bool _copperOpen = true;
     /// <summary>The side the layer boxes were filled in for.</summary>
-    private bool _copperSide;
+    private (bool Bottom, bool Both) _copperSide;
 
     /// <summary>Switches for traces, vias and each copper layer.</summary>
     private Expander CopperControls(Board board)
@@ -120,7 +120,7 @@ public partial class MainWindow
             Preset("This side", "The outer layer of the side being viewed", null);
             stack.Children.Add(presets);
         }
-        _copperSide = View.BottomSide;
+        _copperSide = (View.BottomSide, View.BothSides || View.SideBySide);
         for (var i = 0; i < board.Layers.Count; i++)
         {
             var layer = i;

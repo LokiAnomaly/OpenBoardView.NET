@@ -200,8 +200,11 @@ public sealed partial class BoardView : Control
             _labels.Clear();
             _copper.Clear();
             _areas.Clear();
-            _cache?.Dispose();
-            _cache = null;
+            foreach (var cache in _caches)
+            {
+                cache.Picture?.Dispose();
+                cache.Picture = null;
+            }
             _chosen.Clear();
             _viaBatches = null;
             _viaNets = null;
@@ -222,6 +225,7 @@ public sealed partial class BoardView : Control
     /// <param name="shift">Does the opposite of the "flip around the pointer" setting.</param>
     public void Flip(bool shift = false)
     {
+        if (_view.SideBySide) return; // both are on screen already
         if (_tuning.FlipAroundPointer ^ shift && _pointer is { } at) _view.FlipAround(at.X, at.Y);
         else _view.Flip();
         ForgetHover();
@@ -231,10 +235,44 @@ public sealed partial class BoardView : Control
     /// <summary>Raised whenever the side shown may have changed.</summary>
     public event Action? SideChanged;
 
-    /// <summary>Turns the board to the given side, if it is not showing already.</summary>
+    /// <summary>Top and bottom drawn together, the far side faintly.</summary>
+    public bool BothSides
+    {
+        get => _view.BothSides;
+        set { _view.BothSides = value; _view.SideBySide &= !value; ForgetHover(); }
+    }
+
+    /// <summary>Top and bottom next to each other. The board is fitted again, as the room for it changes.</summary>
+    public bool SideBySide
+    {
+        get => _view.SideBySide;
+        set
+        {
+            if (value == _view.SideBySide) return;
+            _view.SideBySide = value;
+            _view.BothSides &= !value;
+            _needsFit = true;
+            ForgetHover();
+        }
+    }
+
+    /// <summary>Looks something up in the half of the view that a point is in.</summary>
+    private T At<T>(Point at, Func<T> read)
+    {
+        var whole = _view;
+        _view = whole.At(at.X);
+        try { return read(); }
+        finally { _view = whole; }
+    }
+
+    private const double FarSide = 0.4;
+
+    /// <summary>Turns the board to the given side alone, if it is not showing already.</summary>
     public void ShowSide(Side side)
     {
-        if (!_view.Shows(side)) _view.Flip();
+        _view.BothSides = false;
+        SideBySide = false;
+        if (!_view.Faces(side)) _view.Flip();
         ForgetHover();
     }
 
@@ -247,7 +285,8 @@ public sealed partial class BoardView : Control
     /// <summary>One zoom step in, or out with a negative count.</summary>
     public void Zoom(double steps, bool fine = false)
     {
-        _view.Zoom(ZoomFactor(steps, fine), Bounds.Width / 2, Bounds.Height / 2);
+        // Side by side, the middle of the window is between the halves.
+        _view.Zoom(ZoomFactor(steps, fine), Bounds.Width / (_view.SideBySide ? 4 : 2), Bounds.Height / 2);
         ForgetHover();
     }
 
@@ -340,8 +379,8 @@ public sealed partial class BoardView : Control
         if (pins.Count > 0 && _tuning.CenterSearchResults)
         {
             // Stay on this side if any of it can be seen here.
-            var side = pins.Any(p => _view.Shows(p.Side)) ? _view.BottomSide ? Side.Bottom : Side.Top : pins[0].Side;
-            Show(side, AreaOf(pins.Where(p => p.Side == Side.Both || p.Side == side)));
+            var side = pins.Any(p => _view.Faces(p.Side)) ? _view.BottomSide ? Side.Bottom : Side.Top : pins[0].Side;
+            Show(side, AreaOf(pins.Where(p => _view.BothSides || _view.SideBySide || p.Side == Side.Both || p.Side == side)));
         }
         Report($"Found {parts.Count} parts and {_found.Count} nets.");
     }
@@ -370,8 +409,8 @@ public sealed partial class BoardView : Control
     private void ShowNet(IReadOnlyList<Pin> pins)
     {
         // Stay on this side if the net can be seen here.
-        var side = pins.Any(p => _view.Shows(p.Side)) ? _view.BottomSide ? Side.Bottom : Side.Top : pins[0].Side;
-        if (ZoomOnNet) Show(side, AreaOf(pins.Where(p => p.Side == Side.Both || p.Side == side)));
+        var side = pins.Any(p => _view.Faces(p.Side)) ? _view.BottomSide ? Side.Bottom : Side.Top : pins[0].Side;
+        if (ZoomOnNet) Show(side, AreaOf(pins.Where(p => _view.BothSides || _view.SideBySide || p.Side == Side.Both || p.Side == side)));
         else if (!_view.Shows(side)) Flip();
     }
 
@@ -403,6 +442,27 @@ public sealed partial class BoardView : Control
         _view.Resize(area.Width, area.Height);
         if (_needsFit) { _view.Fit(_board.Bounds); _needsFit = false; }
 
+        if (!_view.SideBySide) DrawBoard(context, area);
+        else
+        {
+            var whole = _view;
+            foreach (var bottom in new[] { false, true })
+            {
+                _view = whole.Pane(bottom);
+                var half = new Rect(_view.Left, 0, _view.Width, _view.Height);
+                using (context.PushClip(half)) DrawBoard(context, half);
+                var name = Text(bottom ? "Bottom" : "Top", _textSize, PartText);
+                context.DrawText(name, new Point(half.X + 8, 6));
+            }
+            _view = whole;
+            context.DrawLine(OutlinePen, new Point(area.Width / 2, 0), new Point(area.Width / 2, area.Height));
+        }
+        HasDrawn = true;
+    }
+
+    /// <summary>The board as the current view sees it, within its part of the control.</summary>
+    private void DrawBoard(DrawingContext context, Rect area)
+    {
         var (place, picture) = _view.BottomSide ? _bottom : _top;
         if (!_showImages) picture = null;
         if (picture is not null) DrawPicture(context, place, picture);
@@ -410,12 +470,19 @@ public sealed partial class BoardView : Control
         var visible = area.Inflate(20);
 
         var highlighted = _parts.ToHashSet();
-        foreach (var part in _board.DrawOrder)
-        {
-            if (part.IsTestPads || !(_view.Shows(part.Part.Side) || highlighted.Contains(part))) continue;
-            if (ScreenBox(part).Intersects(visible))
-                DrawPart(context, part, picture is null && _fillParts && !_tuning.SlowCpu, highlighted.Contains(part));
-        }
+        // Filled parts would hide the other side's, so with both sides only the selection is filled.
+        var fill = picture is null && _fillParts && !_tuning.SlowCpu && !_view.BothSides;
+        // With both sides, the far one goes underneath.
+        foreach (var far in _view.BothSides ? new[] { true, false } : new[] { false })
+            foreach (var part in _board.DrawOrder)
+            {
+                var lit = highlighted.Contains(part);
+                if (part.IsTestPads || !(_view.Shows(part.Part.Side) || lit)) continue;
+                if (_view.BothSides && far == _view.Faces(part.Part.Side)) continue;
+                if (!ScreenBox(part).Intersects(visible)) continue;
+                using (context.PushOpacity(far && !lit ? FarSide : 1))
+                    DrawPart(context, part, fill, lit);
+            }
 
         DrawCopper(context, visible);
 
@@ -425,7 +492,7 @@ public sealed partial class BoardView : Control
             foreach (var other in _board.Nets[_net])
             {
                 var to = Screen(other.Position.X, other.Position.Y);
-                var here = _view.Shows(other.Side);
+                var here = _view.Faces(other.Side);
                 context.DrawLine(here ? WebPen : OtherWebPen, from, to);
                 if (here) continue;
                 var size = Math.Max(2, other.Radius * _view.Scale);
@@ -433,27 +500,34 @@ public sealed partial class BoardView : Control
             }
         }
 
-        if (_showPins) DrawPins(context, visible, highlighted);
+        if (_showPins)
+        {
+            if (_view.BothSides) DrawPins(context, visible, highlighted, far: true);
+            DrawPins(context, visible, highlighted, far: false);
+        }
         DrawMarks(context);
         if (_showPartNames || _highlightNames) DrawPartNames(context, visible, highlighted);
         foreach (var part in _parts)
             if (_view.Shows(part.Part.Side)) DrawLabel(context, part);
         if (_showNotes) DrawNotes(context);
-        DrawHover(context, area);
+        // Only in the half the pointer is over.
+        if (_pointer is not { } pointer || area.Contains(pointer)) DrawHover(context, area);
         DrawMeasure(context);
-        HasDrawn = true;
     }
 
-    private void DrawPins(DrawingContext context, Rect visible, HashSet<Component> highlighted)
+    /// <param name="far">The pins of the side facing away, which are only drawn with both sides.</param>
+    private void DrawPins(DrawingContext context, Rect visible, HashSet<Component> highlighted, bool far)
     {
         // Pins too small to show their shape are gathered by style and drawn in one go each.
         var tiny = new Dictionary<(IBrush? Fill, IPen? Ring), List<Rect>>();
         // The selection and its net go on top of those.
         var lit = new List<Action>();
 
+        // The far side is faint, except for the selection and its net.
+        var faint = context.PushOpacity(far ? FarSide : 1);
         foreach (var pin in _board!.Pins)
         {
-            if (!_view.Shows(pin.Side)) continue;
+            if (!_view.Shows(pin.Side) || far == _view.Faces(pin.Side)) continue;
             var at = Screen(pin.Position.X, pin.Position.Y);
             if (!visible.Contains(at)) continue;
 
@@ -515,6 +589,7 @@ public sealed partial class BoardView : Control
             }
             context.DrawGeometry(fill, ring, geometry);
         }
+        faint.Dispose();
         foreach (var draw in lit) draw();
     }
 
@@ -561,7 +636,7 @@ public sealed partial class BoardView : Control
     {
         foreach (var part in _board!.Components)
         {
-            if (part.IsTestPads || highlighted.Contains(part) || !_view.Shows(part.Part.Side)) continue;
+            if (part.IsTestPads || highlighted.Contains(part) || !_view.Faces(part.Part.Side)) continue;
             var box = ScreenBox(part);
             if (!box.Intersects(visible) || !_highlightNames && (box.Width < 14 || box.Height < 7)) continue;
             var label = Label(part.Name, _highlightNames ? FoundText : PartText);
@@ -614,7 +689,7 @@ public sealed partial class BoardView : Control
         else return;
 
         var text = Text(tip, _textSize - 2, TipText);
-        var x = Math.Clamp(at.X + 14, 0, Math.Max(0, area.Width - text.Width - 10));
+        var x = Math.Clamp(at.X + 14, area.X, Math.Max(area.X, area.Right - text.Width - 10));
         var y = Math.Clamp(at.Y + 14, 0, Math.Max(0, area.Height - text.Height - 8));
         context.FillRectangle(TipBack, new Rect(x, y, text.Width + 10, text.Height + 8));
         context.DrawText(text, new Point(x + 5, y + 4));
@@ -667,7 +742,7 @@ public sealed partial class BoardView : Control
     {
         foreach (var note in _notes)
         {
-            if (note.Side != CurrentSide) continue;
+            if (!_view.BothSides && note.Side != CurrentSide) continue;
             var at = Screen(note.X, note.Y);
             var box = NoteRect(at);
             context.DrawLine(NotePen, at, box.BottomLeft);
@@ -676,20 +751,23 @@ public sealed partial class BoardView : Control
         }
     }
 
-    private Annotation? NoteAt(Point at) =>
-        _notes.LastOrDefault(n => _showNotes && n.Side == CurrentSide && NoteRect(Screen(n.X, n.Y)).Inflate(3).Contains(at));
+    private Annotation? NoteAt(Point at) => At(at, () =>
+        _notes.LastOrDefault(n => _showNotes && (_view.BothSides || n.Side == CurrentSide) && NoteRect(Screen(n.X, n.Y)).Inflate(3).Contains(at)));
 
-    private Pin? PinAt(Point at)
+    private Pin? PinAt(Point at) => At(at, () =>
     {
         var (x, y) = _view.ToBoard(at.X, at.Y);
-        return _board?.PinAt(x, y, 6 / _view.Scale, p => _view.Shows(p.Side));
-    }
+        // The side towards the viewer is picked first.
+        return _board?.PinAt(x, y, 6 / _view.Scale, p => _view.Faces(p.Side))
+               ?? (_view.BothSides ? _board?.PinAt(x, y, 6 / _view.Scale, _ => true) : null);
+    });
 
-    private Component? PartAt(Point at)
+    private Component? PartAt(Point at) => At(at, () =>
     {
         var (x, y) = _view.ToBoard(at.X, at.Y);
-        return _board?.PartAt(x, y, c => _view.Shows(c.Part.Side));
-    }
+        return _board?.PartAt(x, y, c => _view.Faces(c.Part.Side))
+               ?? (_view.BothSides ? _board?.PartAt(x, y, _ => true) : null);
+    });
 
     private void RequestNote(Point at)
     {
@@ -702,8 +780,15 @@ public sealed partial class BoardView : Control
         }
         var pin = PinAt(at);
         var part = pin is null ? PartAt(at) : _board.ComponentOf(pin);
-        var (x, y) = _view.ToBoard(at.X, at.Y);
-        NoteRequested?.Invoke(new NoteTarget(null, CurrentSide,
+        var (x, y) = _view.At(at.X).ToBoard(at.X, at.Y);
+        // With both sides, a note belongs to the side of what was clicked.
+        var side = (pin?.Side ?? part?.Part.Side) switch
+        {
+            Side.Top when _view.BothSides => 0,
+            Side.Bottom when _view.BothSides => 1,
+            _ => At(at, () => CurrentSide),
+        };
+        NoteRequested?.Invoke(new NoteTarget(null, side,
             pin?.Position.X ?? (int)x, pin?.Position.Y ?? (int)y,
             pin?.Net ?? "", part is null || part.IsTestPads ? "" : part.Name,
             pin?.Name ?? pin?.Number ?? ""));
@@ -808,7 +893,7 @@ public sealed partial class BoardView : Control
         var at = e.GetPosition(this);
         _pointer = at;
         if (_measuring && _from is not null && _to is null) InvalidateVisual();
-        CursorMoved?.Invoke(_board is null ? null : _view.ToBoard(at.X, at.Y));
+        CursorMoved?.Invoke(_board is null ? null : _view.At(at.X).ToBoard(at.X, at.Y));
         if (e.Pointer.Captured != this)
         {
             Hover(at);
@@ -817,7 +902,7 @@ public sealed partial class BoardView : Control
         var total = at - _pressed;
         _dragging |= Math.Abs(total.X) + Math.Abs(total.Y) > 4;
         if (!_dragging) return;
-        _view.Pan(at.X - _last.X, at.Y - _last.Y);
+        _view.Pan(at.X - _last.X, at.Y - _last.Y, _pressed.X);
         _last = at;
         ForgetHover();
     }

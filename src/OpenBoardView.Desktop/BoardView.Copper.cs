@@ -29,11 +29,17 @@ public sealed partial class BoardView
     private readonly Dictionary<(int Layer, int Cell), List<Batch>> _copper = [];
 
     /// <summary>The copper as last drawn sharp, stretched to follow the view while it moves.</summary>
-    private RenderTargetBitmap? _cache;
-    private (Board?, string, bool, Size, double) _cacheKey;
-    private Matrix _cacheMatrix, _lastMatrix;
-    private DispatcherTimer? _settle;
-    private bool _settled;
+    private sealed class CopperCache
+    {
+        public RenderTargetBitmap? Picture;
+        public (Board?, string, bool, Size, double) Key;
+        public Matrix Drawn, Last;
+        public DispatcherTimer? Settle;
+        public bool Settled;
+    }
+
+    /// <summary>One for the whole view or the left half, and one for the right half.</summary>
+    private readonly CopperCache[] _caches = [new(), new()];
     /// <summary>Layers switched by hand. The others follow the side being viewed: its outer layer only.</summary>
     private readonly Dictionary<int, bool> _chosen = [];
     private List<(Rect Area, double Radius, StreamGeometry Rings)>? _viaBatches;
@@ -79,7 +85,7 @@ public sealed partial class BoardView
 
     /// <summary>From the bottom of the pile: the outer layer facing away, the inner ones, the one facing us.</summary>
     private int Depth(int layer) =>
-        _board!.Layers[layer].Side == Side.Both ? 1 : _view.Shows(_board.Layers[layer].Side) ? 2 : 0;
+        _board!.Layers[layer].Side == Side.Both ? 1 : _view.Faces(_board.Layers[layer].Side) ? 2 : 0;
 
     private List<Batch> Batches(int layer, int cell)
     {
@@ -152,48 +158,50 @@ public sealed partial class BoardView
         if (!traces && !vias && !areas) return;
         var picked = _net is not null || _found.Count > 0;
 
-        var size = Bounds.Size;
+        var cache = _caches[_view.Left > 0 ? 1 : 0];
+        var size = new Size(_view.Width, _view.Height);
+        var left = _view.Left;
         var scaling = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1;
         var layers = traces || areas
             ? Enumerable.Range(0, _board.Layers.Count).Where(LayerOn).OrderBy(Depth).ToList()
             : [];
-        var key = (_board, $"{string.Join(',', layers)};{traces};{vias};{areas}", _view.BottomSide, size, scaling);
+        var key = (_board, $"{string.Join(',', layers)};{traces};{vias};{areas};{_view.BothSides}", _view.BottomSide, size, scaling);
         var toScreen = CopperToScreen();
         // Room around the window, so that a short pan does not show bare edges.
         double marginX = size.Width / 4, marginY = size.Height / 4;
 
-        if (_cache is null || key != _cacheKey || _settled && toScreen != _cacheMatrix)
+        if (cache.Picture is null || key != cache.Key || cache.Settled && toScreen != cache.Drawn)
         {
-            _cache?.Dispose();
+            cache.Picture?.Dispose();
             var whole = new Size(size.Width + 2 * marginX, size.Height + 2 * marginY);
-            _cache = new RenderTargetBitmap(PixelSize.FromSize(whole, scaling), new Vector(96 * scaling, 96 * scaling));
-            using (var into = _cache.CreateDrawingContext())
-            using (into.PushTransform(Matrix.CreateTranslation(marginX, marginY)))
-                DrawAllCopper(into, new Rect(size).Inflate(new Thickness(marginX, marginY)), layers, vias, scaling);
-            (_cacheKey, _cacheMatrix) = (key, toScreen);
-            _settle?.Stop();
+            cache.Picture = new RenderTargetBitmap(PixelSize.FromSize(whole, scaling), new Vector(96 * scaling, 96 * scaling));
+            using (var into = cache.Picture.CreateDrawingContext())
+            using (into.PushTransform(Matrix.CreateTranslation(marginX - left, marginY)))
+                DrawAllCopper(into, new Rect(new Point(left, 0), size).Inflate(new Thickness(marginX, marginY)), layers, vias, scaling);
+            (cache.Key, cache.Drawn) = (key, toScreen);
+            cache.Settle?.Stop();
         }
-        else if (toScreen != _lastMatrix && toScreen != _cacheMatrix)
+        else if (toScreen != cache.Last && toScreen != cache.Drawn)
         {
             // Still moving: wait until it stops before drawing sharp again.
-            if (_settle is null)
+            if (cache.Settle is null)
             {
-                _settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
-                _settle.Tick += (_, _) =>
+                cache.Settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+                cache.Settle.Tick += (_, _) =>
                 {
-                    _settle.Stop();
-                    _settled = true;
+                    cache.Settle.Stop();
+                    cache.Settled = true;
                     InvalidateVisual();
                 };
             }
-            _settle.Stop();
-            _settle.Start();
+            cache.Settle.Stop();
+            cache.Settle.Start();
         }
-        (_lastMatrix, _settled) = (toScreen, false);
+        (cache.Last, cache.Settled) = (toScreen, false);
 
         using (context.PushOpacity(picked ? 0.35 : 1))
-        using (context.PushTransform(_cacheMatrix.Invert() * toScreen))
-            context.DrawImage(_cache, new Rect(-marginX, -marginY,
+        using (context.PushTransform(cache.Drawn.Invert() * toScreen))
+            context.DrawImage(cache.Picture, new Rect(left - marginX, -marginY,
                 size.Width + 2 * marginX, size.Height + 2 * marginY));
 
         if (picked) DrawPickedCopper(context, visible, traces, vias);
