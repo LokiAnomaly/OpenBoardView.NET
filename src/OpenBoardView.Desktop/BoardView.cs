@@ -808,7 +808,7 @@ public sealed partial class BoardView : Control
             (down.X - origin.X) / height, (down.Y - origin.Y) / height, origin.X, origin.Y);
         using (context.PushOpacity(1 - place.Transparency))
         using (context.PushTransform(matrix))
-            context.DrawImage(picture, new Rect(picture.Size), new Rect(0, 0, width, height));
+            context.DrawImage(picture, new Rect(0, 0, width, height), new Rect(0, 0, width, height));
     }
 
     /// <summary>Fills between separate outline lines, which have no order, by crossing them with rows.</summary>

@@ -201,8 +201,10 @@ public sealed partial class BoardView
 
         using (context.PushOpacity(picked ? 0.35 : 1))
         using (context.PushTransform(cache.Drawn.Invert() * toScreen))
-            context.DrawImage(cache.Picture, new Rect(left - marginX, -marginY,
-                size.Width + 2 * marginX, size.Height + 2 * marginY));
+            // The part to draw is counted in the picture's own pixels, of which a dense screen has several to a unit.
+            context.DrawImage(cache.Picture,
+                new Rect(0, 0, cache.Picture.PixelSize.Width, cache.Picture.PixelSize.Height),
+                new Rect(left - marginX, -marginY, size.Width + 2 * marginX, size.Height + 2 * marginY));
 
         if (picked) DrawPickedCopper(context, visible, traces, vias);
     }

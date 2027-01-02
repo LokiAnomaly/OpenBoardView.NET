@@ -28,6 +28,8 @@ public class MainView : UserControl
         {
             button.Content = text;
             button.MinHeight = button.MinWidth = 44; // big enough for a finger
+            button.HorizontalContentAlignment = HorizontalAlignment.Center;
+            button.VerticalContentAlignment = VerticalAlignment.Center;
             button.Click += (_, _) => { click(); ShowSides(); };
             buttons.Children.Add(button);
             return button;
