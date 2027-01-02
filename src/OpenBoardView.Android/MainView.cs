@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -28,7 +29,13 @@ public class MainView : UserControl
         var sheet = new PinSheet(_view);
 
         // Search bar, with the menu in it.
-        var menu = Icon(MdSymbolsLite.Menu, () => _drawer.IsOpen = true);
+        var menu = Icon(MdSymbolsLite.Menu, () =>
+        {
+            // Closing the drawer gives the focus back to whatever had it. Left in the search bar,
+            // that brings up search again after Rotate and the rest.
+            _view.Focus();
+            _drawer.IsOpen = true;
+        });
         var find = Icon(MdSymbolsLite.Search, Find);
         _search.LeadingContent = menu;
         _search.TrailingContent = find;
@@ -137,7 +144,13 @@ public class MainView : UserControl
                 case 3: _view.SideBySide = true; break;
             }
         };
-        items.Children.Add(_sides);
+        // Four segments are wider than the drawer, so they scroll sideways.
+        items.Children.Add(new ScrollViewer
+        {
+            Content = _sides,
+            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
+            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
+        });
 
         Add("Rotate", MdButtonVariant.Tonal, () => _view.Rotate());
         Add("Mirror", MdButtonVariant.Tonal, _view.Mirror);
