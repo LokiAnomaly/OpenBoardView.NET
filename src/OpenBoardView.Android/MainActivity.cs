@@ -20,4 +20,10 @@ public class MainApplication : AvaloniaAndroidApplication<App>
         ConfigChanges.Keyboard | ConfigChanges.KeyboardHidden | ConfigChanges.Density)]
 public class MainActivity : AvaloniaMainActivity
 {
+    // The theme can be changed in Settings while the app waits behind, and not every change is announced.
+    protected override void OnResume()
+    {
+        base.OnResume();
+        (Avalonia.Application.Current as App)?.ApplyColors();
+    }
 }

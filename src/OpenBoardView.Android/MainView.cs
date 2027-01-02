@@ -27,6 +27,7 @@ public class MainView : UserControl
     private bool _showingSides;
     private readonly SearchPanel _results = new();
     private readonly StackPanel _recentList = new() { Spacing = 4 };
+    private readonly TextBlock _themeSource = new() { FontSize = 11, Opacity = 0.6, TextWrapping = TextWrapping.Wrap };
     // Kept out of Android's cloud backup: board files are often not meant to leave the phone.
     private readonly RecentCopies _recent = new(
         Path.Combine(global::Android.App.Application.Context.NoBackupFilesDir!.AbsolutePath, "recent"));
@@ -49,6 +50,7 @@ public class MainView : UserControl
             // that brings up search again after Rotate and the rest.
             _view.Focus();
             FillOptions(); // the layers shown follow the board and the side
+            _themeSource.Text = (Avalonia.Application.Current as App)?.ThemeSource;
             _drawer.IsOpen = true;
         });
         var find = Icon(MdSymbolsLite.Search, Find);
@@ -227,6 +229,7 @@ public class MainView : UserControl
         items.Children.Add(new ScrollViewer
         {
             Content = _sides,
+            Padding = new Thickness(0, 0, 0, 12), // room for the scroll bar under the buttons, not across them
             HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
             VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
         });
@@ -247,6 +250,7 @@ public class MainView : UserControl
         items.Children.Add(options);
         items.Children.Add(_optionList);
         items.Children.Add(_recentList);
+        items.Children.Add(_themeSource);
         return new ScrollViewer { Content = items };
     }
 

@@ -1,4 +1,5 @@
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Media;
 using Avalonia.Platform;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
@@ -10,6 +11,9 @@ namespace OpenBoardView.Mobile;
 
 public class App : Avalonia.Application
 {
+    /// <summary>Which colour the theme was made from, shown in the menu to tell why it looks as it does.</summary>
+    public string ThemeSource { get; private set; } = "";
+
     public override void Initialize()
     {
         RequestedThemeVariant = ThemeVariant.Default; // light or dark, as the phone is set
@@ -30,7 +34,7 @@ public class App : Avalonia.Application
     }
 
     /// <summary>Makes the Material colours from the phone's theme.</summary>
-    private void ApplyColors()
+    public void ApplyColors()
     {
         var system = PlatformSettings?.GetColorValues();
         var dark = system?.ThemeVariant != PlatformThemeVariant.Light;
@@ -41,6 +45,11 @@ public class App : Avalonia.Application
             var accent = system.AccentColor1;
             seed = $"#{accent.R:X2}{accent.G:X2}{accent.B:X2}";
         }
+        var own = SystemColors.Read(dark);
+        if (own.TryGetValue("Primary", out var primary)) seed = $"#{primary.R:X2}{primary.G:X2}{primary.B:X2}";
+        ThemeSource = own.Count > 0 ? $"Colours from Android, primary {seed}" : $"Colours made from {seed}";
+
+        // Makes every role; Android's own, where there are any, then take the place of those made.
         MdThemeManager.Apply(this, new MdThemeOptions
         {
             SeedColor = seed,
@@ -48,5 +57,18 @@ public class App : Avalonia.Application
             ContrastLevel = system?.ContrastPreference == ColorContrastPreference.High
                 ? MdThemeContrastLevel.High : MdThemeContrastLevel.Standard,
         }, dark);
+        foreach (var (role, color) in own) Set(role, color);
+        if (own.TryGetValue("Primary", out var action) && own.TryGetValue("OnPrimary", out var onAction))
+        {
+            Set("PrimaryAction", action);
+            Set("OnPrimaryAction", onAction);
+            Set("SurfaceTint", action);
+        }
+    }
+
+    private void Set(string role, Color color)
+    {
+        Resources[$"Md.Sys.Color.{role}"] = color;
+        Resources[$"Md.Sys.Color.{role}.Brush"] = new SolidColorBrush(color);
     }
 }
