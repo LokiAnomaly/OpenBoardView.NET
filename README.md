@@ -83,8 +83,8 @@ Keys are entered under **Settings**.
 
 ## Android (early)
 
-A viewer only: open a board, pan and pinch to zoom, search, tap a pin to follow its net, and look at either side,
-both, or side by side. It has no notes, readings, keys for encrypted files or PDF link, and cannot open split ASC
+A viewer only, in Material 3: open a board, pan and pinch to zoom, search, tap a pin to list its net and jump along
+it, and look at either side, both, or side by side. It has no notes, readings, keys for encrypted files or PDF link, and cannot open split ASC
 boards. Android 7 or later.
 
 The build workflow makes the APK (`OpenBoardView-android`). It is signed with a throwaway key, so uninstall the old

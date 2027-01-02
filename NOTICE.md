@@ -91,3 +91,6 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY
 CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
 IN THE SOFTWARE.
 ```
+
+The Android app uses Md3.Avalonia, https://github.com/ilwren/Md3.Avalonia, and the Material Symbols font by Google,
+both under the Apache License, version 2.0: https://www.apache.org/licenses/LICENSE-2.0

@@ -1,87 +1,156 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Md3.Avalonia.Controls;
 using OpenBoardView.Core;
 using OpenBoardView.Desktop;
 
 namespace OpenBoardView.Mobile;
 
-/// <summary>A viewer: open a board, look around it, search and tap.</summary>
+/// <summary>The board fills the screen: search above it, pins in a sheet, everything else in a drawer.</summary>
 public class MainView : UserControl
 {
     private readonly BoardView _view = new();
-    private readonly TextBox _search = new() { PlaceholderText = "Part or net name" };
-    private readonly TextBlock _status = new()
-    {
-        Text = "Tap Open to load a board file.", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(8, 4),
-    };
-    private readonly ToggleButton _top, _bottom, _both, _split;
+    private readonly MdNavigationDrawer _drawer = new() { IsModal = true, DrawerWidth = 320 };
+    private readonly MdSearchBar _search = new() { PlaceholderText = "Part or net name", ShowClearButton = true };
+    private readonly TextBlock _status = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+    private readonly TextBlock _file = new() { TextWrapping = TextWrapping.Wrap, FontSize = 12, Text = "No board open" };
+    private readonly MdSegmentedButtonGroup _sides = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
+    private readonly MdButton _flip = new() { Variant = MdButtonVariant.Tonal, MinWidth = 88 };
+    private bool _showingSides;
 
     public MainView()
     {
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 4 };
-        T Add<T>(T button, string text, Action click) where T : Button
+        var sheet = new PinSheet(_view);
+
+        // Search bar, with the menu in it.
+        var menu = Icon(MdSymbolsLite.Menu, () => _drawer.IsOpen = true);
+        var find = Icon(MdSymbolsLite.Search, Find);
+        _search.LeadingContent = menu;
+        _search.TrailingContent = find;
+        _search.SearchSubmitted += (_, _) => Find();
+        _search.VerticalAlignment = VerticalAlignment.Top;
+        _search.Margin = new Thickness(8);
+        _search.MaxWidth = 560;
+
+        // The two things wanted all the time.
+        var fit = new MdButton { Content = "Fit", Variant = MdButtonVariant.Tonal, MinWidth = 88 };
+        fit.Click += (_, _) => _view.Fit();
+        _flip.Click += (_, _) => _view.ShowSide(_view.BottomSide ? Side.Top : Side.Bottom);
+        var quick = new StackPanel
         {
-            button.Content = text;
-            button.MinHeight = button.MinWidth = 44; // big enough for a finger
-            button.HorizontalContentAlignment = HorizontalAlignment.Center;
-            button.VerticalContentAlignment = VerticalAlignment.Center;
-            button.Click += (_, _) => { click(); ShowSides(); };
-            buttons.Children.Add(button);
-            return button;
-        }
+            Spacing = 8, Margin = new Thickness(12),
+            HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+        };
+        quick.Children.Add(_flip);
+        quick.Children.Add(fit);
 
-        Add(new Button(), "Open", Open);
-        _top = Add(new ToggleButton(), "Top", () => _view.ShowSide(Side.Top));
-        _bottom = Add(new ToggleButton(), "Bottom", () => _view.ShowSide(Side.Bottom));
-        _both = Add(new ToggleButton(), "Both", () => _view.BothSides = !_view.BothSides);
-        _split = Add(new ToggleButton(), "Side by side", () => _view.SideBySide = !_view.SideBySide);
-        Add(new Button(), "Rotate", () => _view.Rotate());
-        Add(new Button(), "Mirror", () => _view.Mirror());
-        Add(new Button(), "Fit", _view.Fit);
-        Add(new Button(), "Clear", _view.ClearSelection);
-
-        var find = new Button { Content = "Find", MinHeight = 44, Margin = new Thickness(4, 0, 0, 0) };
-        find.Click += (_, _) => Find();
-        _search.KeyDown += (_, e) => { if (e.Key == Key.Enter) { e.Handled = true; Find(); } };
-        var search = new DockPanel { Margin = new Thickness(0, 4, 0, 0) };
-        DockPanel.SetDock(find, Dock.Right);
-        search.Children.Add(find);
-        search.Children.Add(_search);
-
-        var bar = new StackPanel { Margin = new Thickness(4) };
-        bar.Children.Add(new ScrollViewer
+        var note = new Border
         {
-            Content = buttons,
-            HorizontalScrollBarVisibility = ScrollBarVisibility.Auto,
-            VerticalScrollBarVisibility = ScrollBarVisibility.Disabled,
-        });
-        bar.Children.Add(search);
+            Child = _status, Padding = new Thickness(12, 6), Margin = new Thickness(8), CornerRadius = new CornerRadius(8),
+            MaxWidth = 320, IsHitTestVisible = false,
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom,
+        };
+        note.Bind(Border.BackgroundProperty, note.GetResourceObservable("Md.Sys.Color.SurfaceContainerHigh.Brush"));
+        _status.Text = "Open a board from the menu.";
+
+        var board = new Grid();
+        board.Children.Add(_view);
+        board.Children.Add(_search);
+        board.Children.Add(note);
+        board.Children.Add(quick);
 
         var page = new DockPanel();
-        DockPanel.SetDock(bar, Dock.Top);
-        DockPanel.SetDock(_status, Dock.Bottom);
-        page.Children.Add(bar);
-        page.Children.Add(_status);
-        page.Children.Add(_view);
-        Content = page;
+        page.Children.Add(sheet);
+        page.Children.Add(board);
 
-        _view.Status += text => _status.Text = text;
+        _drawer.Content = page;
+        _drawer.DrawerContent = Menu();
+        Content = _drawer;
+
+        // The sheet goes beside the board on a wide screen and below it on a tall one.
+        SizeChanged += (_, e) =>
+        {
+            var wide = e.NewSize.Width > e.NewSize.Height;
+            DockPanel.SetDock(sheet, wide ? Dock.Right : Dock.Bottom);
+            sheet.Width = wide ? Math.Min(320, e.NewSize.Width * 0.4) : double.NaN;
+            sheet.Height = wide ? double.NaN : e.NewSize.Height * 0.4;
+            sheet.CornerRadius = wide ? new CornerRadius(20, 0, 0, 20) : new CornerRadius(20, 20, 0, 0);
+        };
+
+        _view.Status += text =>
+        {
+            _status.Text = text;
+            note.IsVisible = text.Length > 0;
+        };
+        // Posted, because a tap in the sheet changes the selection while the list is still handling it.
+        _view.SelectionChanged += () => Dispatcher.UIThread.Post(() =>
+        {
+            sheet.Fill();
+            note.IsVisible = !sheet.IsVisible && !string.IsNullOrEmpty(_status.Text);
+        });
         _view.SideChanged += ShowSides;
         ShowSides();
     }
 
+    private static MdIconButton Icon(string glyph, Action click)
+    {
+        var button = new MdIconButton { Icon = new MdIcon { Glyph = glyph } };
+        button.Click += (_, _) => click();
+        return button;
+    }
+
+    private Control Menu()
+    {
+        var items = new StackPanel { Spacing = 8, Margin = new Thickness(16) };
+        MdButton Add(string text, MdButtonVariant variant, Action click)
+        {
+            var button = new MdButton { Content = text, Variant = variant, HorizontalAlignment = HorizontalAlignment.Stretch };
+            button.Click += (_, _) =>
+            {
+                _drawer.IsOpen = false;
+                click();
+            };
+            items.Children.Add(button);
+            return button;
+        }
+
+        items.Children.Add(new TextBlock { Text = "OpenBoardView.NET", FontSize = 20 });
+        items.Children.Add(_file);
+        Add("Open board", MdButtonVariant.Filled, Open);
+
+        items.Children.Add(new TextBlock { Text = "View", Margin = new Thickness(0, 12, 0, 0) });
+        foreach (var name in new[] { "Top", "Bottom", "Both", "Split" })
+            _sides.Items.Add(new MdSegmentedButton { Content = name });
+        _sides.SelectionChanged += (_, _) =>
+        {
+            if (_showingSides) return;
+            switch (_sides.SelectedIndex)
+            {
+                case 0: _view.ShowSide(Side.Top); break;
+                case 1: _view.ShowSide(Side.Bottom); break;
+                case 2: _view.BothSides = true; break;
+                case 3: _view.SideBySide = true; break;
+            }
+        };
+        items.Children.Add(_sides);
+
+        Add("Rotate", MdButtonVariant.Tonal, () => _view.Rotate());
+        Add("Mirror", MdButtonVariant.Tonal, _view.Mirror);
+        Add("Clear selection", MdButtonVariant.Text, _view.ClearSelection);
+        return new ScrollViewer { Content = items };
+    }
+
     private void ShowSides()
     {
-        var one = !_view.BothSides && !_view.SideBySide;
-        _top.IsChecked = one && !_view.BottomSide;
-        _bottom.IsChecked = one && _view.BottomSide;
-        _both.IsChecked = _view.BothSides;
-        _split.IsChecked = _view.SideBySide;
+        _showingSides = true;
+        _sides.SelectedIndex = _view.SideBySide ? 3 : _view.BothSides ? 2 : _view.BottomSide ? 1 : 0;
+        _showingSides = false;
+        _flip.Content = _view.BothSides || _view.SideBySide ? "One side" : _view.BottomSide ? "Bottom" : "Top";
     }
 
     private void Find()
@@ -89,7 +158,13 @@ public class MainView : UserControl
         var name = _search.Text?.Trim() ?? "";
         if (name.Length == 0) return;
         _view.Focus(); // puts the keyboard away
-        if (!_view.Find(name)) _status.Text = $"No part or net named \"{name}\".";
+        if (!_view.Find(name)) Say($"No part or net named \"{name}\".");
+    }
+
+    private void Say(string text)
+    {
+        _status.Text = text;
+        if (_status.Parent is Control box) box.IsVisible = true;
     }
 
     private async void Open()
@@ -102,7 +177,7 @@ public class MainView : UserControl
             var files = await window.StorageProvider.OpenFilePickerAsync(
                 new FilePickerOpenOptions { Title = "Open a board file" });
             if (files.Count == 0) return;
-            _status.Text = $"Opening {files[0].Name}…";
+            Say($"Opening {files[0].Name}…");
 
             // The readers want a file, and go by its extension; what the picker gives may be neither.
             Directory.CreateDirectory(folder);
@@ -117,11 +192,12 @@ public class MainView : UserControl
                 return (new Board(file), string.Join(" ", file.Warnings));
             });
             _view.Board = board;
-            _status.Text = $"{files[0].Name}: {board.Components.Count(c => !c.IsTestPads)} parts, {board.Nets.Count} nets. {warnings}";
+            _file.Text = $"{files[0].Name}\n{board.Components.Count(c => !c.IsTestPads)} parts, {board.Nets.Count} nets";
+            Say(warnings.Length > 0 ? warnings : files[0].Name);
         }
         catch (Exception e) // a damaged file must not close the app
         {
-            _status.Text = $"Could not open the file: {e.Message}";
+            Say($"Could not open the file: {e.Message}");
         }
         finally
         {
