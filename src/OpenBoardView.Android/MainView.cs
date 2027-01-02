@@ -6,6 +6,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Md3.Avalonia.Controls;
 using OpenBoardView.Core;
@@ -132,6 +133,7 @@ public class MainView : UserControl
             sheet.Fill();
             note.IsVisible = !sheet.IsVisible && !string.IsNullOrEmpty(_status.Text);
         });
+        ActualThemeVariantChanged += (_, _) => ApplyOptions(); // the board follows the phone's theme
         _view.SideChanged += ShowSides;
         ShowSides();
         ShowRecent();
@@ -142,6 +144,7 @@ public class MainView : UserControl
         base.OnAttachedToVisualTree(e);
         _window = TopLevel.GetTopLevel(this);
         if (_window is not null) _window.BackRequested += Back;
+        ApplyOptions(); // the theme is only certain once the view is on screen
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -280,7 +283,8 @@ public class MainView : UserControl
         (_view.ShowTraces, _view.ShowVias, _view.ShowAreas) =
             (_options[ViewOption.Traces], _options[ViewOption.Vias], _options[ViewOption.Areas]);
         (_view.ZoomOnNet, _view.PartsOnNet) = (_options[ViewOption.ZoomOnNet], _options[ViewOption.PartsOnNet]);
-        _view.SetColors(BoardColors.For(_options[ViewOption.LightBoard]));
+        _view.SetColors(BoardColors.For(
+            !_options[ViewOption.AlwaysDarkBoard] && ActualThemeVariant == ThemeVariant.Light));
     }
 
     /// <summary>The switches, with those for copper only when the board has it.</summary>
@@ -307,7 +311,7 @@ public class MainView : UserControl
         Option("Net web", ViewOption.NetWeb);
         Option("Filled parts", ViewOption.PartFill);
         Option("Filled board", ViewOption.BoardFill);
-        Option("Light board colours", ViewOption.LightBoard);
+        Option("Keep the board dark", ViewOption.AlwaysDarkBoard);
 
         Heading("Selecting a net");
         Option("Zooms to it", ViewOption.ZoomOnNet);

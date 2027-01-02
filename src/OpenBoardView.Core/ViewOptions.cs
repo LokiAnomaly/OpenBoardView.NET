@@ -2,7 +2,7 @@ namespace OpenBoardView.Core;
 
 public enum ViewOption
 {
-    Pins, PinNames, PartNames, NetWeb, PartFill, BoardFill, Traces, Vias, Areas, ZoomOnNet, PartsOnNet, LightBoard,
+    Pins, PinNames, PartNames, NetWeb, PartFill, BoardFill, Traces, Vias, Areas, ZoomOnNet, PartsOnNet, AlwaysDarkBoard,
 }
 
 /// <summary>
@@ -11,7 +11,7 @@ public enum ViewOption
 public sealed class ViewOptions
 {
     private readonly bool[] _on = Enum.GetValues<ViewOption>()
-        .Select(o => o is not (ViewOption.NetWeb or ViewOption.LightBoard)).ToArray();
+        .Select(o => o is not (ViewOption.NetWeb or ViewOption.AlwaysDarkBoard)).ToArray();
 
     public bool this[ViewOption option] { get => _on[(int)option]; set => _on[(int)option] = value; }
 

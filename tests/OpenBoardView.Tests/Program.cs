@@ -739,10 +739,10 @@ Check("long lists keep a useful height without room", SpaceShare.Split(100, [500
 
 {
     var defaults = new ViewOptions();
-    Check("view options: all on but net web and light board", Enum.GetValues<ViewOption>()
-        .All(o => defaults[o] == o is not (ViewOption.NetWeb or ViewOption.LightBoard)));
+    Check("view options: all on but net web and the dark board", Enum.GetValues<ViewOption>()
+        .All(o => defaults[o] == o is not (ViewOption.NetWeb or ViewOption.AlwaysDarkBoard)));
     var changed = new ViewOptions();
-    (changed[ViewOption.Pins], changed[ViewOption.LightBoard]) = (false, true);
+    (changed[ViewOption.Pins], changed[ViewOption.AlwaysDarkBoard]) = (false, true);
     var read = ViewOptions.Parse(changed.ToString());
     Check("view options survive saving", Enum.GetValues<ViewOption>().All(o => read[o] == changed[o]));
     var damaged = ViewOptions.Parse("Pins=0\r\nNetWeb=yes\nNonsense=1\n99=1\nVias");

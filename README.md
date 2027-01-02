@@ -88,7 +88,8 @@ A viewer only, in Material 3: open a board, pan and pinch to zoom, search with m
 parts or nets, tap a pin to list its net and jump along it or on through a resistor, coil or fuse, choose what is shown
 and which copper layers, and look at either side, both, or side by side. The last eight files opened are listed in the
 menu; the app keeps a copy of each, left out of Android's backup. It has no notes, readings, keys for encrypted files or
-PDF link, and cannot open split ASC boards. Android 7 or later.
+PDF link, and cannot open split ASC boards. It follows the phone's light or dark theme and, from Android 12, its
+colours. Android 7 or later.
 
 The build workflow makes the APK (`OpenBoardView-android`). It is signed with a throwaway key, so uninstall the old
 one before installing a newer build.
