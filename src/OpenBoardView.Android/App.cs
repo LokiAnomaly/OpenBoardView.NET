@@ -11,9 +11,6 @@ namespace OpenBoardView.Mobile;
 
 public class App : Avalonia.Application
 {
-    /// <summary>Which colour the theme was made from, shown in the menu to tell why it looks as it does.</summary>
-    public string ThemeSource { get; private set; } = "";
-
     public override void Initialize()
     {
         RequestedThemeVariant = ThemeVariant.Default; // light or dark, as the phone is set
@@ -47,7 +44,6 @@ public class App : Avalonia.Application
         }
         var own = SystemColors.Read(dark);
         if (own.TryGetValue("Primary", out var primary)) seed = $"#{primary.R:X2}{primary.G:X2}{primary.B:X2}";
-        ThemeSource = own.Count > 0 ? $"Colours from Android, primary {seed}" : $"Colours made from {seed}";
 
         // Makes every role; Android's own, where there are any, then take the place of those made.
         MdThemeManager.Apply(this, new MdThemeOptions
