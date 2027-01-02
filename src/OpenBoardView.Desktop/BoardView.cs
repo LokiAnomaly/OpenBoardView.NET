@@ -474,7 +474,7 @@ public sealed partial class BoardView : Control
         var fill = picture is null && _fillParts && !_tuning.SlowCpu && !_view.BothSides;
         // With both sides, the far one goes underneath.
         foreach (var far in _view.BothSides ? new[] { true, false } : new[] { false })
-            foreach (var part in _board.DrawOrder)
+            foreach (var part in _board!.DrawOrder)
             {
                 var lit = highlighted.Contains(part);
                 if (part.IsTestPads || !(_view.Shows(part.Part.Side) || lit)) continue;
@@ -489,7 +489,7 @@ public sealed partial class BoardView : Control
         if (_showNetWeb && _pin is not null && _net is not null && !IsGround(_net))
         {
             var from = Screen(_pin.Position.X, _pin.Position.Y);
-            foreach (var other in _board.Nets[_net])
+            foreach (var other in _board!.Nets[_net])
             {
                 var to = Screen(other.Position.X, other.Position.Y);
                 var here = _view.Faces(other.Side);
