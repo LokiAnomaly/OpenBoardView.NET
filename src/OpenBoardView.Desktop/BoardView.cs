@@ -758,8 +758,8 @@ public sealed partial class BoardView : Control
     {
         var (x, y) = _view.ToBoard(at.X, at.Y);
         // The side towards the viewer is picked first.
-        return _board?.PinAt(x, y, 6 / _view.Scale, p => _view.Faces(p.Side))
-               ?? (_view.BothSides ? _board?.PinAt(x, y, 6 / _view.Scale, _ => true) : null);
+        return _board?.PinAt(x, y, _reach / _view.Scale, p => _view.Faces(p.Side))
+               ?? (_view.BothSides ? _board?.PinAt(x, y, _reach / _view.Scale, _ => true) : null);
     });
 
     private Component? PartAt(Point at) => At(at, () =>
@@ -876,6 +876,7 @@ public sealed partial class BoardView : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
+        if (TouchPressed(e)) return;
         var buttons = e.GetCurrentPoint(this).Properties;
         if (buttons.IsRightButtonPressed) RequestNote(e.GetPosition(this));
         _pointer = e.GetPosition(this);
@@ -890,6 +891,7 @@ public sealed partial class BoardView : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
+        if (TouchMoved(e)) return;
         var at = e.GetPosition(this);
         _pointer = at;
         if (_measuring && _from is not null && _to is null) InvalidateVisual();
@@ -900,7 +902,7 @@ public sealed partial class BoardView : Control
             return;
         }
         var total = at - _pressed;
-        _dragging |= Math.Abs(total.X) + Math.Abs(total.Y) > 4;
+        _dragging |= Math.Abs(total.X) + Math.Abs(total.Y) > _slop;
         if (!_dragging) return;
         _view.Pan(at.X - _last.X, at.Y - _last.Y, _pressed.X);
         _last = at;
@@ -928,6 +930,7 @@ public sealed partial class BoardView : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (TouchReleased(e)) return;
         if (e.Pointer.Captured != this) return;
         e.Pointer.Capture(null);
         if (!_dragging) Select(e.GetPosition(this), e.KeyModifiers.HasFlag(KeyModifiers.Control));

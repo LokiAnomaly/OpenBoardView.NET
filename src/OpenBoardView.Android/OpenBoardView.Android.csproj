@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android36.0</TargetFramework>
+    <SupportedOSPlatformVersion>24.0</SupportedOSPlatformVersion>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>OpenBoardView.Mobile</RootNamespace>
+    <ApplicationId>io.github.lokianomaly.openboardviewnet</ApplicationId>
+    <ApplicationTitle>OpenBoardView.NET</ApplicationTitle>
+    <ApplicationVersion>1</ApplicationVersion>
+    <ApplicationDisplayVersion>$(Version)</ApplicationDisplayVersion>
+    <AndroidPackageFormat>apk</AndroidPackageFormat>
+    <AvaloniaVersion>12.2.2</AvaloniaVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Android" Version="$(AvaloniaVersion)" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <ProjectReference Include="..\OpenBoardView.Core\OpenBoardView.Core.csproj" />
+  </ItemGroup>
+  <!-- Android brings these in everywhere, and their Button and Application clash with Avalonia's. -->
+  <ItemGroup>
+    <Using Remove="Android.App" />
+    <Using Remove="Android.Widget" />
+  </ItemGroup>
+  <!-- The drawing of the board is the desktop program's own. -->
+  <ItemGroup>
+    <Compile Include="..\OpenBoardView.Desktop\BoardView*.cs" LinkBase="Board" />
+    <Compile Include="..\OpenBoardView.Desktop\FontFinder.cs" LinkBase="Board" />
+    <AndroidResource Include="..\OpenBoardView.Desktop\Assets\icon.png" Link="Resources\drawable\icon.png" />
+    <EmbeddedResource Include="..\..\LICENSE" LogicalName="LICENSE" />
+    <EmbeddedResource Include="..\..\NOTICE.md" LogicalName="NOTICE.md" />
+  </ItemGroup>
+</Project>

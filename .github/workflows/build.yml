@@ -123,6 +123,37 @@ jobs:
           path: ${{ runner.os == 'Linux' && 'OpenBoardView-linux-x64.tar.gz' || 'out' }}
           if-no-files-found: error
 
+  # Not part of a release yet, so that it cannot hold one up.
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install the Android workload
+        run: dotnet workload install android
+
+      - name: Install the Android SDK parts
+        run: dotnet build src/OpenBoardView.Android -t:InstallAndroidDependencies -p:AndroidSdkDirectory="$ANDROID_HOME" -p:AcceptAndroidSDKLicenses=true
+
+      - name: Publish the APK
+        run: dotnet publish src/OpenBoardView.Android -c Release -p:AndroidSdkDirectory="$ANDROID_HOME" -p:Version=${{ needs.version.outputs.version }} -o out
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: OpenBoardView-android
+          path: out/*-Signed.apk
+          if-no-files-found: error
+
   # Runs only after both builds have passed.
   release:
     needs: [version, build]
