@@ -19,22 +19,51 @@ public partial class MainWindow
     private readonly List<BoardTab> _tabs = [];
     private BoardTab? _tab;
 
+    /// <summary>Set while last time's boards are still being read, when the list of tabs is not complete.</summary>
+    private bool _restoring;
+
     private void KeepTabs()
     {
+        if (_restoring) return; // what was kept last time stays
         _settings.OpenTabs = _settings.ReopenTabs ? _tabs.Select(t => t.Path).ToList() : [];
         _settings.ActiveTab = _settings.ReopenTabs ? _tab?.Path : null;
     }
 
-    /// <summary>Opens the boards that were open last time. A file given at startup is shown instead of the last one.</summary>
-    private void RestoreTabs()
+    /// <summary>
+    /// Opens the file given at startup, or else the board that was in front last time, and then the other tabs of
+    /// last time behind it.
+    /// </summary>
+    /// <returns>Whether the file given at startup was opened.</returns>
+    private async Task<bool> OpenStartBoards()
     {
-        if (!_settings.ReopenTabs) return;
-        var active = _settings.ActiveTab;
+        var saved = !_smokeTest && _settings.ReopenTabs ? _settings.OpenTabs.ToList() : [];
+        var first = _startFile ?? (saved.Contains(_settings.ActiveTab ?? "") ? _settings.ActiveTab : saved.FirstOrDefault());
         var failed = new List<string>();
-        foreach (var path in _settings.OpenTabs.ToList())
-            if (!LoadBoard(path, remember: false)) failed.Add(Info.Text ?? path);
-        if (_tabs.FirstOrDefault(t => t.Path == active) is { } last && last != _tab) ShowTab(last);
+        var loaded = false;
+        _restoring = saved.Count > 0;
+
+        if (first is not null)
+        {
+            loaded = await LoadBoard(first, remember: _startFile is not null);
+            if (!loaded) failed.Add(Info.Text ?? first);
+        }
+        if (!_smokeTest && !_closed) ListenForSearches();
+        foreach (var path in saved.Where(p => p != first))
+        {
+            if (_closed) return false;
+            if (!await LoadBoard(path, remember: false, show: false)) failed.Add(Info.Text ?? path);
+        }
+        if (_closed) return false;
+
+        // The tabs go back in the order they were in; ones opened meanwhile come after.
+        var order = _tabs.OrderBy(t => saved.IndexOf(t.Path) is var at and >= 0 ? at : int.MaxValue).ToList();
+        _tabs.Clear();
+        _tabs.AddRange(order);
+        _restoring = false;
+        if (_tab is null && _tabs.Count > 0) ShowTab(_tabs[0]);
+        else FillTabs();
         if (failed.Count > 0) Info.Text = string.Join(" ", failed);
+        return loaded && _startFile is not null;
     }
 
     private void ShowTab(BoardTab tab)

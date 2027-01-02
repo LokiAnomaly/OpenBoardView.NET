@@ -17,6 +17,10 @@ public sealed record PartShape(
     (PointD Centre, double Radius)? Circle)
 {
     public const double DefaultPinRadius = 7;
+
+    /// <summary>Whether the outline is a rectangle along the board's axes, which is quicker to draw as one.</summary>
+    public bool Upright { get; } = Outline.Count == 4 && Enumerable.Range(0, 4).All(i =>
+        Math.Abs(Outline[i].X - Outline[(i + 1) % 4].X) < 0.01 || Math.Abs(Outline[i].Y - Outline[(i + 1) % 4].Y) < 0.01);
     private const double BoxMargin = 10;
 
     // Distance between the outermost pins (exclusive limits) and the pin radius that suits it.

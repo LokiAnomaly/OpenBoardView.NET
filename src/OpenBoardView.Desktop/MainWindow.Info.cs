@@ -175,10 +175,39 @@ public partial class MainWindow
         stack.Children.Add(Copyable(net));
         stack.Children.Add(new TextBlock { Text = $"Net, {Pins(pins.Count)}", FontSize = 12 });
         if (_settings.PanelReadings) stack.Children.Add(ReadingBoxes(net));
+        if (board.SeriesLinks(net) is { Count: > 0 } links) stack.Children.Add(SeriesInfo(links));
         var frame = new Border { Child = list };
         frame.Classes.Add("pins");
         stack.Children.Add(frame);
         _pinLists.Add((list, pins.Count));
+        return stack;
+    }
+
+    private const int LinksShown = 8;
+
+    /// <summary>The nets one resistor, coil or fuse away, as suggestions of where this one goes on.</summary>
+    private StackPanel SeriesInfo(IReadOnlyList<SeriesLink> links)
+    {
+        var stack = new StackPanel { Spacing = 2 };
+        stack.Children.Add(new TextBlock { Text = "May continue as (guessed from part names):", FontSize = 12, Opacity = 0.6, TextWrapping = TextWrapping.Wrap });
+        var nets = links.GroupBy(l => l.Net, StringComparer.OrdinalIgnoreCase).ToList();
+        foreach (var group in nets.Take(LinksShown))
+        {
+            var name = group.Key;
+            var through = string.Join(", ", group.Select(l => l.Through.Name).Take(3)) + (group.Count() > 3 ? ", …" : "");
+            var button = new Button
+            {
+                // A text block, as a plain string would lose the first underscore to a shortcut key.
+                Content = new TextBlock { Text = $"{name}  via {through}", TextWrapping = TextWrapping.Wrap, FontStyle = FontStyle.Italic },
+                FontSize = 12,
+                HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Stretch,
+            };
+            // Posted, because showing the net rebuilds the panel this button is in.
+            button.Click += (_, _) => Avalonia.Threading.Dispatcher.UIThread.Post(() => View.FindNet(name));
+            stack.Children.Add(button);
+        }
+        if (nets.Count > LinksShown)
+            stack.Children.Add(new TextBlock { Text = $"and {nets.Count - LinksShown} more", FontSize = 12, Opacity = 0.6 });
         return stack;
     }
 

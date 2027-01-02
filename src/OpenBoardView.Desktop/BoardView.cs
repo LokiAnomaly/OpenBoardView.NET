@@ -199,6 +199,7 @@ public sealed partial class BoardView : Control
             _found.Clear();
             _labels.Clear();
             _copper.Clear();
+            _shapes.Clear();
             _areas.Clear();
             foreach (var cache in _caches)
             {
@@ -479,9 +480,12 @@ public sealed partial class BoardView : Control
                 var lit = highlighted.Contains(part);
                 if (part.IsTestPads || !(_view.Shows(part.Part.Side) || lit)) continue;
                 if (_view.BothSides && far == _view.Faces(part.Part.Side)) continue;
-                if (!ScreenBox(part).Intersects(visible)) continue;
-                using (context.PushOpacity(far && !lit ? FarSide : 1))
-                    DrawPart(context, part, fill, lit);
+                var box = ScreenBox(part);
+                if (!box.Intersects(visible)) continue;
+                if (far && !lit)
+                    using (context.PushOpacity(FarSide))
+                        DrawPart(context, part, box, fill, lit);
+                else DrawPart(context, part, box, fill, lit);
             }
 
         DrawCopper(context, visible);
@@ -521,7 +525,7 @@ public sealed partial class BoardView : Control
         // Pins too small to show their shape are gathered by style and drawn in one go each.
         var tiny = new Dictionary<(IBrush? Fill, IPen? Ring), List<Rect>>();
         // The selection and its net go on top of those.
-        var lit = new List<Action>();
+        var lit = new List<PinLook>();
 
         // The far side is faint, except for the selection and its net.
         var faint = context.PushOpacity(far ? FarSide : 1);
@@ -561,15 +565,9 @@ public sealed partial class BoardView : Control
                 squares.Add(square);
                 continue;
             }
-            void Draw()
-            {
-                if (_tuning.SquarePins || _tuning.SlowCpu) context.DrawRectangle(fill, ring, square);
-                else context.DrawEllipse(fill, ring, at, radius, radius);
-                if (!part.IsTestPads && part.Pins.Count > 1 && radius >= 9 && (_showPinNames || labelled))
-                    DrawPinName(context, pin, at, radius, text);
-            }
-            if (selected || sameNet) lit.Add(Draw);
-            else Draw();
+            var one = new PinLook(pin, part, at, radius, square, fill, ring, text, labelled);
+            if (selected || sameNet) lit.Add(one);
+            else DrawPin(context, one);
         }
 
         foreach (var ((fill, ring), squares) in tiny)
@@ -590,7 +588,18 @@ public sealed partial class BoardView : Control
             context.DrawGeometry(fill, ring, geometry);
         }
         faint.Dispose();
-        foreach (var draw in lit) draw();
+        foreach (var one in lit) DrawPin(context, one);
+    }
+
+    private readonly record struct PinLook(Pin Pin, Component Part, Point At, double Radius, Rect Square,
+        IBrush? Fill, IPen? Ring, IBrush Text, bool Labelled);
+
+    private void DrawPin(DrawingContext context, PinLook look)
+    {
+        if (_tuning.SquarePins || _tuning.SlowCpu) context.DrawRectangle(look.Fill, look.Ring, look.Square);
+        else context.DrawEllipse(look.Fill, look.Ring, look.At, look.Radius, look.Radius);
+        if (!look.Part.IsTestPads && look.Part.Pins.Count > 1 && look.Radius >= 9 && (_showPinNames || look.Labelled))
+            DrawPinName(context, look.Pin, look.At, look.Radius, look.Text);
     }
 
     /// <summary>The pin's name above the middle and its net below, fitted to the pin.</summary>
@@ -695,16 +704,47 @@ public sealed partial class BoardView : Control
         context.DrawText(text, new Point(x + 5, y + 4));
     }
 
-    private void DrawPart(DrawingContext context, Component part, bool filled, bool found)
+    private void DrawPart(DrawingContext context, Component part, Rect box, bool filled, bool found)
     {
         var shape = part.Shape;
-        context.DrawGeometry(found ? FoundFill : filled ? PartFill : null, found ? FoundPen : PartPen, Polygon(shape.Outline));
-        if (shape.Hull.Count > 1) context.DrawGeometry(null, HullPen, Polygon(shape.Hull));
+        var fill = found ? FoundFill : filled ? PartFill : null;
+        var pen = found ? FoundPen : PartPen;
+        // Nearly every part is an upright rectangle, which needs no shape to be built.
+        if (shape.Upright) context.DrawRectangle(fill, pen, box);
+        else DrawInBoard(context, fill, pen, Shapes(part).Outline);
+        if (shape.Hull.Count > 1) DrawInBoard(context, null, HullPen, Shapes(part).Hull!);
         if (shape.Circle is { } circle)
         {
             var radius = circle.Radius * _view.Scale;
             context.DrawEllipse(null, HullPen, Screen(circle.Centre.X, circle.Centre.Y), radius, radius);
         }
+    }
+
+    /// <summary>The other shapes, built once in board coordinates and moved into place when drawn.</summary>
+    private readonly Dictionary<Component, (StreamGeometry Outline, StreamGeometry? Hull)> _shapes = [];
+
+    private (StreamGeometry Outline, StreamGeometry? Hull) Shapes(Component part)
+    {
+        if (_shapes.TryGetValue(part, out var shapes)) return shapes;
+        static StreamGeometry Closed(IReadOnlyList<PointD> points)
+        {
+            var geometry = new StreamGeometry();
+            using var path = geometry.Open();
+            path.BeginFigure(new Point(points[0].X, points[0].Y), true);
+            for (var i = 1; i < points.Count; i++) path.LineTo(new Point(points[i].X, points[i].Y));
+            path.EndFigure(true);
+            return geometry;
+        }
+        var hull = part.Shape.Hull.Count > 1 ? Closed(part.Shape.Hull) : null;
+        return _shapes[part] = (Closed(part.Shape.Outline), hull);
+    }
+
+    private void DrawInBoard(DrawingContext context, IBrush? fill, IPen pen, StreamGeometry geometry)
+    {
+        // The line keeps its width on screen.
+        var line = new Pen(pen.Brush, pen.Thickness / _view.Scale);
+        using (context.PushTransform(CopperToScreen()))
+            context.DrawGeometry(fill, line, geometry);
     }
 
     private StreamGeometry Polygon(IReadOnlyList<PointD> points)
@@ -984,7 +1024,7 @@ public sealed partial class BoardView : Control
         var part = PartAt(at);
         if (!add) _parts.Clear();
         // Copper lies under the parts, so it is picked only beside them.
-        if (part is null && CopperAt(at) is { } net)
+        if (part is null && At(at, () => CopperAt(at)) is { } net)
         {
             _net = _copperNet = net;
             AddPartsOnNet(net);

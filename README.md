@@ -45,7 +45,8 @@ An independent .NET rewrite of [OpenBoardView](https://github.com/OpenBoardView/
 - Pan, zoom, rotate, flip and mirror, with keyboard controls.
 - Top, bottom, both overlaid with the far side drawn faintly, or side by side with linked pan and zoom.
 - Part outlines, pin names, hover details and the net web. Select a pin to show its net.
-- An info panel with the selected parts and their pins.
+- An info panel with the selected parts and their pins. For a net it also suggests where the signal goes on through
+  a resistor, coil or fuse, guessed from the part names.
 - Copper traces and vias for TVW, GenCAD, KiCad, Eagle and Altium files that contain them, with a switch for each layer. Any layer can be shown from either side, and buttons show all, none or the outer one only.
 - Background pictures for each board side.
 - Notes on a board (right-click), stored like the original’s, so existing ones show up.

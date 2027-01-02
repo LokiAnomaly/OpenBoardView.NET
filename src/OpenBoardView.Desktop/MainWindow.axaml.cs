@@ -73,6 +73,7 @@ public partial class MainWindow : Window
     protected override void OnClosing(WindowClosingEventArgs e)
     {
         base.OnClosing(e);
+        _closed = true;
         StopListening();
         if (_smokeTest) return;
         SaveRepair();
@@ -83,13 +84,11 @@ public partial class MainWindow : Window
         SaveSettings();
     }
 
-    protected override void OnOpened(EventArgs e)
+    protected override async void OnOpened(EventArgs e)
     {
         base.OnOpened(e);
         UpdateBackdrop(IsActive);
-        if (!_smokeTest) RestoreTabs();
-        var loaded = _startFile is not null && LoadBoard(_startFile);
-        if (!_smokeTest) ListenForSearches();
+        var loaded = await OpenStartBoards();
         if (!_smokeTest) return;
         // Used by the build: check that the window opens and draws the board.
         DispatcherTimer.RunOnce(() =>
@@ -137,28 +136,57 @@ public partial class MainWindow : Window
         Classes.Set("solid", mica && !active);
     }
 
-    private bool LoadBoard(string path, bool remember = true)
+    /// <summary>Files being read, so that one asked for twice is read once.</summary>
+    private readonly Dictionary<string, Task<BoardTab>> _reading = [];
+    /// <summary>Counts what was asked to be shown; only the latest is, however long each takes to read.</summary>
+    private int _showRequest;
+    private bool _closed;
+
+    /// <summary>Reads a board away from the window's thread, so that the window stays usable meanwhile.</summary>
+    /// <param name="show">Whether to switch to it, or only to give it a tab.</param>
+    private async Task<bool> LoadBoard(string path, bool remember = true, bool show = true)
     {
+        var request = show ? ++_showRequest : 0;
         try
         {
             path = Path.GetFullPath(path);
             var tab = _tabs.FirstOrDefault(t => t.Path == path);
             if (tab is null)
             {
-                var file = BoardLoader.Load(path, FzReader.ParseKey(_settings.FzKey), FzReader.ParseKey(_settings.CaeKey),
-                    XzzReader.ParseKey(_settings.XzzKey));
-                tab = new BoardTab { Path = path, Board = new Board(file), Warnings = string.Join(" ", file.Warnings) };
-                _tabs.Add(tab);
+                if (!_reading.TryGetValue(path, out var reading))
+                {
+                    if (show) Info.Text = $"Opening {Path.GetFileName(path)}…";
+                    uint[]? fzKey = FzReader.ParseKey(_settings.FzKey), caeKey = FzReader.ParseKey(_settings.CaeKey);
+                    var xzzKey = XzzReader.ParseKey(_settings.XzzKey);
+                    var file = path;
+                    _reading[path] = reading = Task.Run(() => ReadBoard(file, fzKey, caeKey, xzzKey));
+                }
+                try { tab = await reading; }
+                finally { _reading.Remove(path); }
+                if (_closed) return false;
+                // Another request for the same file may have added it already.
+                if (_tabs.FirstOrDefault(t => t.Path == path) is { } added) tab = added;
+                else
+                {
+                    _tabs.Add(tab);
+                    FillTabs();
+                }
             }
-            ShowTab(tab);
+            if (request == _showRequest) ShowTab(tab);
             if (remember && !_smokeTest) Remember(path);
             return true;
         }
         catch (Exception ex) // a damaged file must not close the program
         {
-            Info.Text = $"Could not open {Path.GetFileName(path)}: {ex.Message}";
+            if (!_closed) Info.Text = $"Could not open {Path.GetFileName(path)}: {ex.Message}";
             return false;
         }
+    }
+
+    private static BoardTab ReadBoard(string path, uint[]? fzKey, uint[]? caeKey, ulong xzzKey)
+    {
+        var file = BoardLoader.Load(path, fzKey, caeKey, xzzKey);
+        return new BoardTab { Path = path, Board = new Board(file), Warnings = string.Join(" ", file.Warnings) };
     }
 
     private async void OnOpen(object? sender, RoutedEventArgs e)
@@ -168,7 +196,7 @@ public partial class MainWindow : Window
             Title = "Open a board file",
             FileTypeFilter = [new FilePickerFileType("Board files") { Patterns = ["*.zip", "*.brd", "*.brd2", "*.cad", "*.fz", "*.cae", "*.bdv", "*.bvr", "*.bvr3", "*.cst", "*.asc", "*.bom", "*.pcb", "*.pcbdoc", "*.tvw", "*.kicad_pcb", "*.bv", "*.ipc", "*.356", "*.d356", "*.ipc356"] }, FilePickerFileTypes.All],
         });
-        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) LoadBoard(path);
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) await LoadBoard(path);
     }
 
     private void OnSearch(object? sender, KeyEventArgs e)
@@ -355,7 +383,7 @@ public partial class MainWindow : Window
             // A TextBlock, because a plain string would lose its underscores to access keys.
             var item = new MenuItem { Header = new TextBlock { Text = Path.GetFileName(path) } };
             ToolTip.SetTip(item, path);
-            item.Click += (_, _) => LoadBoard(path);
+            item.Click += async (_, _) => await LoadBoard(path);
             menu.Items.Add(item);
         }
         RecentButton.Flyout = menu;
@@ -369,7 +397,7 @@ public partial class MainWindow : Window
     {
         if (e.DataTransfer.TryGetFiles()?.FirstOrDefault()?.TryGetLocalPath() is not { } path) return;
         Nav.SelectedIndex = 0;
-        LoadBoard(path);
+        _ = LoadBoard(path); // reports its own failures
     }
 
     private void OnFlip(object? sender, RoutedEventArgs e) => View.FlipPicture();

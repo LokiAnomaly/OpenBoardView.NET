@@ -397,6 +397,35 @@ Check("local paths and the board's own share are allowed",
     Check("frame times forget the oldest", kept.Length == FrameTimes.Kept && kept[0] == 5);
 }
 
+{
+    var series = new BoardFile();
+    void TwoPins(string name, string a, string b)
+    {
+        series.Parts.Add(new Part { Name = name });
+        var x = series.Parts.Count * 100;
+        series.Pins.Add(new Pin { Part = series.Parts.Count, Position = new(x, 0), Net = a });
+        series.Pins.Add(new Pin { Part = series.Parts.Count, Position = new(x + 50, 0), Net = b });
+    }
+    TwoPins("R1", "DATA", "DATA_OUT");
+    TwoPins("R2", "DATA", "+3V3");      // pull-up
+    TwoPins("R3", "DATA", "GND");       // pull-down
+    TwoPins("C1", "DATA", "AC");        // a capacitor does not carry it on
+    TwoPins("L1", "SW_NODE", "+1V8");
+    TwoPins("R4", "+12V", "12V_SENSE_IN");
+    TwoPins("RT1", "DATA", "NTC");      // not one of the known kinds
+    TwoPins("F1", "12V_IN", "+12V");
+    TwoPins("R5", "+12V", "+5V");
+    var linked = new Board(series);
+    string Links(string net) => string.Join(" ", linked.SeriesLinks(net).Select(l => $"{l.Net}/{l.Through.Name}"));
+    Check("a net goes on through a series resistor, not to supplies or ground", Links("DATA") == "DATA_OUT/R1");
+    Check("a coil carries on from a switching node to its rail", Links("SW_NODE") == "+1V8/L1");
+    Check("a rail goes on through fuses and rail-to-rail resistors", Links("+12V") == "+5V/R5 12V_IN/F1");
+    Check("ground goes nowhere", Links("GND") == "" && Links("missing") == "");
+    Check("upright part outlines are told from tilted ones",
+        linked.Components[0].Shape.Upright &&
+        !new PartShape([new(0, 0), new(10, 10), new(0, 20), new(-10, 10)], [], 7, null).Upright);
+}
+
 static bool Rejects(Action load, string message)
 {
     try { load(); return false; }
